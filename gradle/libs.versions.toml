@@ -2,13 +2,13 @@
 # Lifecycle 2.10 raise the floor to API 23: bumping them drops those phones.
 [versions]
 agp = "9.5.3"
-kotlin = "2.3.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 composeBom = "2025.11.01"
 activity = "1.11.0"
 core = "1.17.0"
 room = "2.7.2"
-coroutines = "1.10.2"
+coroutines = "1.11.0"
 oboe = "1.11.2"
 profileinstaller = "1.4.1"
 junit = "4.13.2"
