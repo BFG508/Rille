@@ -90,6 +90,16 @@ Rules worth keeping when changing it:
 - Colour means a deck or a state. It never decorates.
 - A library scan never deletes a track whose file only moved: it is matched by size and name, so cues and playlists survive.
 
+### Assistants
+
+`CLAUDE.md` has the rules for coding assistants, and `vendor/skills` the anti-slop skills they follow, as Git submodules. The app builds without them. To fetch them:
+
+```
+git submodule update --init --depth 1
+```
+
+Assistants that look in `.claude/skills` need a link there to each skill folder. Git ignores those links, so create them after cloning.
+
 ### Engine tests
 
 `tests/engine/EngineTests.cpp` measures transparency, beat grids, sync, bars, loops, key lock, piano tuning, limiter, scratch and analysis. It builds separately and runs on a device:
