@@ -45,12 +45,34 @@ replay_pid*
 *.hprof
 *.perfetto-trace
 
+# Coding assistants: settings, links and sessions of this computer. The shared rules are in AI.md
+.agents/
+.aider*
+.antigravity/
+.augment/
+.claude/
+.cline/
+.codex/
+.continue/
+.copilot/
+.cursor/
+.gemini/
+.hermes/
+.junie/
+.kiro/
+.opencode/
+.qwen/
+.roo/
+.trae/
+.unslop-anything/
+.windsurf/
+.zed/
+CLAUDE.local.md
+
 # Editors
 .idea/
 *.iml
 .vscode/
-.claude/
-.unslop-anything/
 *.code-workspace
 .project
 .classpath
