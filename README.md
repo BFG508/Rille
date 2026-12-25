@@ -92,7 +92,7 @@ Rules worth keeping when changing it:
 
 ### Assistants
 
-`CLAUDE.md` has the rules for coding assistants, and `vendor/skills` the anti-slop skills they follow, as Git submodules. The app builds without them. To fetch them:
+[AI.md](AI.md) has the rules for coding assistants. `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` load it for each of them. `vendor/skills` has the anti-slop skills they follow, as Git submodules. The app builds without them. To fetch them:
 
 ```
 git submodule update --init --depth 1
