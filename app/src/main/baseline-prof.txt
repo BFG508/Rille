@@ -1,0 +1,3 @@
+# Compiled ahead of time on install: the way to the first frame and everything that runs on every frame.
+HSPLapp/rille/dj/**->**(**)**
+Lapp/rille/dj/**;

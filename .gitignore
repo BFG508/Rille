@@ -1,0 +1,64 @@
+# Secrets: they all live in secrets/. Never publish it: whoever has the signing key can sign updates as if they were you.
+/secrets/
+
+# The same files, in case one ever ends up somewhere else
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.base64
+
+# Accounts and services
+.env
+.env.*
+google-services.json
+service-account*.json
+
+# This computer only (paths, not secrets)
+local.properties
+
+# Build output
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Discarded names and logos: kept on this computer only
+/brand/proposals/
+
+# Finished apps: publish them as release downloads, not as source
+*.apk
+*.aab
+*.apks
+*.idsig
+output-metadata.json
+
+# Logs, crash dumps and profiles
+*.log
+hs_err_pid*
+replay_pid*
+*.hprof
+*.perfetto-trace
+
+# Editors
+.idea/
+*.iml
+.vscode/
+.claude/settings.local.json
+*.code-workspace
+.project
+.classpath
+.settings/
+bin/
+*.swp
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini

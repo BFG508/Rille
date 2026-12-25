@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(rille LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(RILLE_TESTS "Build the engine test runner" OFF)
+
+add_library(rille_core STATIC
+        dsp/Sinc.cpp
+        engine/PcmBuffer.cpp
+        engine/Deck.cpp
+        engine/Fx.cpp
+        engine/Recorder.cpp
+        engine/Engine.cpp
+        engine/Loader.cpp
+        analysis/Analyzer.cpp
+        decode/Decoder.cpp
+        decode/DrLibs.cpp)
+
+# Always optimised: an -O0 audio callback cannot keep up even in debug builds.
+target_compile_options(rille_core PUBLIC -O3 -ffast-math -fno-finite-math-only -fvisibility=hidden -fno-rtti
+        -ffunction-sections -fdata-sections)
+target_compile_options(rille_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(rille_core PUBLIC mediandk log)
+
+if (RILLE_TESTS)
+    add_executable(rille_tests tests/EngineTests.cpp)
+    target_link_libraries(rille_tests rille_core)
+else ()
+    find_package(oboe REQUIRED CONFIG)
+    add_library(rille SHARED engine/AudioIo.cpp jni/Bridge.cpp)
+    target_link_libraries(rille rille_core oboe::oboe android)
+    target_link_options(rille PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+endif ()

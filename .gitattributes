@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
+*.png binary
+*.webp binary
+*.ttf binary
+*.mp3 binary
+*.flac binary
+*.jar binary
+
+app/src/main/cpp/third_party/** linguist-vendored
