@@ -661,10 +661,14 @@ class StageTest {
         assertEquals("speed", own * 1.06f, a.bpm, 0.05f)
         main { a.transpose(3) }
         wait(0.4)
-        val p0 = at(a)
-        val t0 = SystemClock.elapsedRealtimeNanos()
-        wait(1.5)
-        assertEquals("tempo is untouched by the key", 1.06, (at(a) - p0) / a.sampleRate / ((SystemClock.elapsedRealtimeNanos() - t0) * 1e-9), 0.05)
+        // An emulator may stall for a moment and spoil one reading. A wrong speed would spoil them all.
+        val speeds = List(3) {
+            val p0 = at(a)
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            wait(1.5)
+            (at(a) - p0) / a.sampleRate / ((SystemClock.elapsedRealtimeNanos() - t0) * 1e-9)
+        }
+        assertTrue("tempo is untouched by the key: $speeds", speeds.any { abs(it - 1.06) < 0.02 })
         main {
             a.transpose(0)
             a.changeTempo(0f)
