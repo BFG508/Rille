@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      # The compiler, its Compose plugin and KSP only work in matching versions.
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*"]
+      tests:
+        patterns: ["androidx.test*", "junit*"]
+    ignore:
+      # These need Android 6. Rille still runs on Android 5: see gradle/libs.versions.toml.
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: ["[2025.12.00,)"]
+      - dependency-name: "androidx.room:*"
+        versions: ["[2.8.0,)"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

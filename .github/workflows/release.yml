@@ -1,0 +1,77 @@
+# Push a tag such as v1.2.0 to build the signed APK and publish it with its notes from CHANGELOG.md.
+# Needs two repository secrets. Without them it stops before building and the release is published by hand.
+#   KEYSTORE_BASE64      secrets/release.jks in base64
+#   KEYSTORE_PROPERTIES  the whole text of secrets/keystore.properties
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      ready: ${{ steps.look.outputs.ready }}
+    steps:
+      - id: look
+        env:
+          READY: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PROPERTIES != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          [ "$READY" = true ] || echo "::notice::No signing key in the repository secrets: publish this release by hand."
+
+  release:
+    needs: key
+    if: needs.key.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag, the version and the notes
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match VERSION ($version)"; exit 1; }
+          awk -v v="## $version " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md says nothing about $version"; exit 1; }
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+      # Without the key the project would sign with the debug one, and that APK could never update the real app.
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          mkdir -p secrets
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > secrets/keystore.properties
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > secrets/release.jks
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      # No cache: a release is built from scratch, with nothing left over from other runs.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - name: Install the NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
+      - name: Test and build
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache
+      - name: Check the signature
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk "Rille-$VERSION_NAME.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "Rille-$VERSION_NAME.apk"
+          sha256sum "Rille-$VERSION_NAME.apk" > "Rille-$VERSION_NAME.apk.sha256"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "Rille-$VERSION_NAME.apk" "Rille-$VERSION_NAME.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rille $VERSION_NAME" --notes-file "$RUNNER_TEMP/notes.md"
