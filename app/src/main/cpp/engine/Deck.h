@@ -97,7 +97,6 @@ public:
     bool buffering() const { return starved_; }
     bool cueing() const { return cuePreview_; }
     bool reversed() const { return dir_ < 0; }
-    bool locking() const { return lock_; }
     double position() const { return pos_; }
     double slipPosition() const { return diverted_ ? slipPos_ : pos_; }
     double rate() const { return rate_; }            // source frames per output frame

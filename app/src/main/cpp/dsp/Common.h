@@ -23,8 +23,6 @@ constexpr float kPi = static_cast<float>(kPiD);
 template <typename T>
 inline T clampT(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-inline float dbToLin(float db) { return std::pow(10.0f, db * 0.05f); }
-inline float linToDb(float g) { return 20.0f * std::log10(std::max(g, 1e-9f)); }
 
 // Wraps x into [-p/2, p/2).
 inline double wrapCentered(double x, double p = 1.0) { return x - p * std::floor(x / p + 0.5); }
@@ -50,10 +48,6 @@ struct StereoBlock {
     void clear(int n = kBlock) {
         std::memset(l, 0, sizeof(float) * n);
         std::memset(r, 0, sizeof(float) * n);
-    }
-    void copyFrom(const StereoBlock& o, int n) {
-        std::memcpy(l, o.l, sizeof(float) * n);
-        std::memcpy(r, o.r, sizeof(float) * n);
     }
     void add(const StereoBlock& o, int n) {
         for (int i = 0; i < n; ++i) l[i] += o.l[i];

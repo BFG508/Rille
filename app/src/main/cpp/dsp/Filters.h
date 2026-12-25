@@ -30,10 +30,6 @@ struct Biquad {
         const double w = omega(f, sr), c = std::cos(w), al = std::sin(w) / (2 * q);
         set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
     }
-    void bandpass(double f, double q, double sr) {
-        const double w = omega(f, sr), c = std::cos(w), al = std::sin(w) / (2 * q);
-        set(al, 0, -al, 1 + al, -2 * c, 1 - al);
-    }
     void allpass(double f, double q, double sr) {
         const double w = omega(f, sr), c = std::cos(w), al = std::sin(w) / (2 * q);
         set(1 - al, -2 * c, 1 + al, 1 + al, -2 * c, 1 - al);
@@ -207,7 +203,6 @@ public:
         t_ = 0;
         reduction_ = 1.0f;
     }
-    int latency() const { return look_; }
     float reduction() const { return reduction_; }
 
     void process(StereoBlock& b, int n, float ceiling) {

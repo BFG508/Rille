@@ -66,6 +66,12 @@ android {
         }
     }
 
+    // Every test lives in /tests, one folder per kind.
+    sourceSets {
+        named("test") { kotlin.directories += "../tests/unit" }
+        named("androidTest") { kotlin.directories += "../tests/device" }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")

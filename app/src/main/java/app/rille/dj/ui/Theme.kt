@@ -100,7 +100,7 @@ fun Snug(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.st
 )
 
 /** The interface speaks Spanish on every phone, dates included. */
-val SPANISH = java.util.Locale("es", "ES")
+val SPANISH = java.util.Locale.forLanguageTag("es-ES")
 
 @Composable
 fun tr(id: Int) = stringResource(id)

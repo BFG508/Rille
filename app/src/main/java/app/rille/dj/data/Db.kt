@@ -129,8 +129,6 @@ interface TrackDao {
     )
     suspend fun analysed(id: Long, bpm: Float, steady: Boolean, key: Int, lufs: Float, peak: Float, overview: ByteArray, durationMs: Long)
     @Query("UPDATE tracks SET analysed = 2 WHERE id = :id") suspend fun unreadable(id: Long)
-    @Query("UPDATE tracks SET bpm = :bpm WHERE id = :id") suspend fun setBpm(id: Long, bpm: Float)
-    @Query("UPDATE tracks SET `key` = :key WHERE id = :id") suspend fun setKey(id: Long, key: Int)
     @Query("UPDATE tracks SET rating = :rating WHERE id = :id") suspend fun rate(id: Long, rating: Int)
     @Query("UPDATE tracks SET plays = plays + 1, playedAt = :at WHERE id = :id") suspend fun played(id: Long, at: Long)
 }

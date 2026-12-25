@@ -44,7 +44,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -423,7 +422,7 @@ fun Overview(deck: Deck, modifier: Modifier = Modifier) = BoxWithConstraints(mod
                     fun go(x: Float) {
                         val total = console.frame.total(deck.index)
                         val at = (x / size.width).coerceIn(0f, 0.999f) * total
-                        deck.seek(min(at.toDouble(), console.frame.ready(deck.index) - deck.sampleRate), keepPhase = deck.playing && deck.quantize, bars = true)
+                        deck.seek(min(at, console.frame.ready(deck.index) - deck.sampleRate), keepPhase = deck.playing && deck.quantize, bars = true)
                     }
                     go(down.position.x)
                     var last = 0L

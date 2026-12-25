@@ -61,7 +61,6 @@ class Groove(val grid: Grid?, val sampleRate: Int, val frames: Double) {
 
     fun turnAt(frame: Double) = if (grid != null) grid.beatAt(frame) / 4 - first else frame / turnFrames
     fun frameAt(turn: Double) = if (grid != null) grid.frameAt((turn + first) * 4) else turn * turnFrames
-    fun framesPerTurn(frame: Double) = if (grid != null) grid.framesPerBeat(frame) * 4 else turnFrames
 }
 
 /** Angle and distance of every pixel of a record. The slow half of engraving, and the same for every track. */

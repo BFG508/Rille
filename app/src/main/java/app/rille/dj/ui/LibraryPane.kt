@@ -471,9 +471,9 @@ fun TrackRow(t: Track, nav: Nav, wide: Boolean, picked: Boolean = false, tail: (
     val on = console.decks.firstOrNull { it.track?.uri == t.uri }
     val ref = console.reference(null)
     val close = ref != null && ref.track?.uri != t.uri
-    val stretch = if (close) Match.stretch(t.bpm, ref!!.bpm) else Float.NaN
+    val stretch = if (close) Match.stretch(t.bpm, ref.bpm) else Float.NaN
     val bpmInk = if (stretch.isNaN() || abs(stretch) <= 0.06f) Ink.text else Ink.faint
-    val keyInk = if (close && t.key >= 0 && MusicKey.blends(t.key, ref!!.soundingKey)) Ink.go else Ink.soft
+    val keyInk = if (close && t.key >= 0 && MusicKey.blends(t.key, ref.soundingKey)) Ink.go else Ink.soft
     Row(
         Modifier.fillMaxWidth().height(if (wide) 54.dp else 58.dp)
             .background(if (picked) Ink.raised else Color.Transparent)

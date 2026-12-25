@@ -69,13 +69,16 @@ app/src/main/cpp
   decode/     built-in MP3, FLAC and WAV decoders; system codecs for the rest
   dsp/        filters, FFT, resampling
   jni/        bridge to Kotlin
-  tests/      engine tests
 app/src/main/java/app/rille/dj
   audio/      console, decks, automatic mixing, recordings, background service
   data/       library, database, stored analyses, artwork, settings
   online/     Audius
   midi/       controllers
   ui/         screens and controls
+tests
+  unit/       Kotlin logic, on the computer
+  device/     the whole app, on a phone or emulator
+  engine/     audio engine, on a phone or emulator
 ```
 
 Rules worth keeping when changing it:
@@ -88,7 +91,7 @@ Rules worth keeping when changing it:
 
 ### Engine tests
 
-`cpp/tests/EngineTests.cpp` measures transparency, sync, bars, loops, key lock, limiter, scratch and analysis. It builds separately and runs on a device:
+`tests/engine/EngineTests.cpp` measures transparency, sync, bars, loops, key lock, limiter, scratch and analysis. It builds separately and runs on a device:
 
 ```
 cmake -S app/src/main/cpp -B build/tests -G Ninja -DRILLE_TESTS=ON \
