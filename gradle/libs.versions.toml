@@ -9,7 +9,6 @@ activity = "1.11.0"
 core = "1.17.0"
 room = "2.7.2"
 coroutines = "1.10.2"
-oboe = "1.11.2"
 profileinstaller = "1.4.1"
 junit = "4.13.2"
 testCore = "1.6.1"
@@ -26,7 +25,6 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
-oboe = { module = "com.google.oboe:oboe", version.ref = "oboe" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 junit = { module = "junit:junit", version.ref = "junit" }
 test-core = { module = "androidx.test:core", version.ref = "testCore" }

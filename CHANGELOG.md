@@ -2,6 +2,24 @@
 
 Newest first. Versions follow [Semantic Versioning](https://semver.org): the number lives in [VERSION](VERSION) and the build reads it from there.
 
+## 1.2.0 (2026-12-25)
+
+### Added
+
+- Digital piano to play over the mix: grand, electric, organ and synth, with sustain and seven octaves. It marks the notes that belong to the key of the track that leads, and can be limited to them. A connected MIDI keyboard plays it while it is on screen.
+
+### Improved
+
+- Beat grids follow the whole track. The tempo is corrected until the attacks of every part of the song line up, so a grid no longer drifts towards the end, and round tempos come out round.
+- Two decks in sync stay within 0.07 ms of each other with key lock on. It was up to 0.94 ms.
+- Smaller download, 14 MB instead of 20, with the same functions. The audio engine is one native library instead of three, the demo tracks are encoded at a variable rate and the longest one-shot pads are compressed. Loops and drums are still lossless.
+- Fewer wake-ups while the app is on screen, and fewer readings of the library while it is being analysed.
+
+### Changed
+
+- Tracks analysed by 1.1.0 are measured again in the background to get the finer grid. Grids corrected by hand in 1.1.0 have to be corrected again. From this version on, analysing again keeps them.
+- Kotlin sources moved to `app/src/main/kotlin`. Oboe is built from source, inside the project.
+
 ## 1.1.0 (2026-12-25)
 
 First version named **Rille**. Earlier ones were called Surco.

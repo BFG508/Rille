@@ -16,6 +16,9 @@ struct Section {
     uint8_t energy;  // 0..255
 };
 
+// What is measured never claims more. Full confidence is for grids corrected by hand.
+constexpr float kSureEnough = 0.99f;
+
 struct Analysis {
     static constexpr int kWaveRate = 150;  // columns per second
 
@@ -64,6 +67,10 @@ private:
     Tempo findTempo();
     bool runsDouble(double hz) const;
     std::vector<double> trackBeats(double hz) const;
+    static constexpr int kSpan = 70;  // envelope points looked at on each side of a beat
+    using Attack = std::array<double, kSpan * 2 + 1>;
+    void fold(double periodSec, double phaseSec, double from, double to, Attack& prof) const;
+    double straighten(double periodSec, double phaseSec) const;
     double refinePhase(double periodSec, double phaseSec) const;
     int findDownbeat(const Tempo& t) const;
     void findOnsets(Analysis& a) const;

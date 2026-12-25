@@ -776,10 +776,9 @@ void Deck::handleStretch(int& m, double r, double q) {
         if (due <= 0.5) {
             const double k = (next - pos_) / r;  // output frames until the hit
             const double miss = voice_ + q * k - next;
-            if (std::fabs(miss) > 0.0002 * srcSr) {
-                const double exact = next - q * k, tol = std::min(0.0005 * srcSr, std::fabs(miss) * 0.4);
-                float rho = 0;
-                const double to = clampT(bestMatch(exact - tol, exact + tol, q, &rho), exact - tol, exact + tol);
+            // Exactly there and not near the best-matching wave: two decks half a millisecond apart thin the bass.
+            if (std::fabs(miss) > 0.5) {
+                const double to = next - q * k;
                 splice(to, clampT(static_cast<int>(k), 24, fade), similarity(voice_, to));
             }
             lastOnset_ = next;

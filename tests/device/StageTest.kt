@@ -15,6 +15,7 @@ import app.rille.dj.audio.Deck
 import app.rille.dj.audio.Effect
 import app.rille.dj.audio.EngineFrame
 import app.rille.dj.audio.MixStyle
+import app.rille.dj.audio.Piano
 import app.rille.dj.audio.Stage
 import app.rille.dj.data.Cue
 import app.rille.dj.data.Recording
@@ -454,6 +455,32 @@ class StageTest {
         assertTrue("still running", console.sampler.active and (1L shl 19) != 0L)
         main { console.sampler.down(19) }
         until("second touch stops it", 5.0) { console.sampler.active == 0L }
+    }
+
+    @Test
+    fun pianoPlays() {
+        val piano = console.piano
+        for (sound in 0 until Piano.SOUNDS) {
+            main {
+                piano.choose(sound)
+                for (n in intArrayOf(60, 64, 67)) piano.down(n, 0.9f)
+            }
+            until("sound $sound is heard") { console.frame.masterL > 0.02f }
+            main { for (n in intArrayOf(60, 64, 67)) piano.up(n) }
+            assertTrue(piano.held.isEmpty())
+            until("sound $sound ends", 5.0) { console.frame.masterL < 0.002f }
+        }
+        main {
+            piano.pedal(true)
+            piano.choose(2)
+            piano.down(60, 0.9f)
+            piano.up(60)
+        }
+        wait(1.0)
+        assertTrue("the pedal holds it", console.frame.masterL > 0.02f)
+        main { piano.pedal(false) }
+        until("and lets it go", 3.0) { console.frame.masterL < 0.002f }
+        main { piano.choose(0) }
     }
 
     @Test

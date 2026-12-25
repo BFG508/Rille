@@ -2,7 +2,7 @@
 
 # Rille
 
-DJ app for Android: two or four decks with bar-accurate sync, mixer, effects, loops, sampler, recording and automatic mixing. Runs on Android 5.0 and later, on phones, tablets, foldables, Chromebooks and TVs, in portrait and landscape.
+DJ app for Android: two or four decks with bar-accurate sync, mixer, effects, loops, sampler, digital piano, recording and automatic mixing. Runs on Android 5.0 and later, on phones, tablets, foldables, Chromebooks and TVs, in portrait and landscape.
 
 Every platter is engraved with the real waveform of its track, and **one turn is one bar**. Two tracks in sync spin together.
 
@@ -64,12 +64,13 @@ Kotlin with Jetpack Compose for the interface, C++20 with Oboe for audio. No com
 
 ```
 app/src/main/cpp
-  engine/     decks, sync, effects, sampler, recording and audio output
+  engine/     decks, sync, effects, sampler, piano, recording and audio output
   analysis/   tempo, beat grid, key, loudness, song parts and waveform
   decode/     built-in MP3, FLAC and WAV decoders; system codecs for the rest
   dsp/        filters, FFT, resampling
   jni/        bridge to Kotlin
-app/src/main/java/app/rille/dj
+  third_party/  Oboe and dr_libs, built into the one native library
+app/src/main/kotlin/app/rille/dj
   audio/      console, decks, automatic mixing, recordings, background service
   data/       library, database, stored analyses, artwork, settings
   online/     Audius
@@ -91,7 +92,7 @@ Rules worth keeping when changing it:
 
 ### Engine tests
 
-`tests/engine/EngineTests.cpp` measures transparency, sync, bars, loops, key lock, limiter, scratch and analysis. It builds separately and runs on a device:
+`tests/engine/EngineTests.cpp` measures transparency, beat grids, sync, bars, loops, key lock, piano tuning, limiter, scratch and analysis. It builds separately and runs on a device:
 
 ```
 cmake -S app/src/main/cpp -B build/tests -G Ninja -DRILLE_TESTS=ON \

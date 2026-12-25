@@ -7,7 +7,7 @@
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything"
-#include "../third_party/dr_mp3.h"
-#include "../third_party/dr_flac.h"
-#include "../third_party/dr_wav.h"
+#include "../third_party/dr_libs/dr_mp3.h"
+#include "../third_party/dr_libs/dr_flac.h"
+#include "../third_party/dr_libs/dr_wav.h"
 #pragma clang diagnostic pop

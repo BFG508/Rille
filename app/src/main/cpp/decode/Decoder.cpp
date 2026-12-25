@@ -18,9 +18,9 @@
 #define DR_MP3_NO_STDIO
 #define DR_FLAC_NO_STDIO
 #define DR_WAV_NO_STDIO
-#include "../third_party/dr_flac.h"
-#include "../third_party/dr_mp3.h"
-#include "../third_party/dr_wav.h"
+#include "../third_party/dr_libs/dr_flac.h"
+#include "../third_party/dr_libs/dr_mp3.h"
+#include "../third_party/dr_libs/dr_wav.h"
 #pragma clang diagnostic pop
 
 namespace rille {

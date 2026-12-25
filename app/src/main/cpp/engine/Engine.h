@@ -6,6 +6,7 @@
 #include "Deck.h"
 #include "Fx.h"
 #include "Recorder.h"
+#include "Piano.h"
 #include "Sampler.h"
 
 namespace rille {
@@ -13,7 +14,7 @@ namespace rille {
 enum class Op : int {
     Play, Pause, Toggle, CueDown, CueUp, SetCue, Seek, BeatJump, AutoLoop, SetLoop, LoopIn, LoopOut, LoopExit,
     LoopResize, LoopMove, Reloop, RollStart, RollEnd, Reverse, Censor, Spinback, PlatterDown, PlatterUp, Sync,
-    SlipRelease, PadDown, PadUp, PadStopAll,
+    SlipRelease, PadDown, PadUp, PadStopAll, KeyDown, KeyUp, KeysStop,
     // Internal: carry a heap payload that goes back to the control side for deletion.
     LoadTrack, SetGrid, SetOnsets, LoadPad
 };
@@ -90,12 +91,14 @@ public:
     std::array<Strip, kDecks> strips;
     std::array<FxUnit, 2> fx;
     Sampler sampler;
+    Piano piano;
     Recorder recorder;
 
     std::atomic<float> crossfader{0.0f};  // -1 .. 1
     std::atomic<int> crossfaderCurve{0};  // 0 smooth, 1 open centre, 2 cut
     std::atomic<float> masterGain{1.0f};
     std::atomic<float> samplerGain{0.8f};
+    std::atomic<float> pianoGain{0.8f};
     std::atomic<bool> samplerPfl{false};
     std::atomic<int> phonesMode{0};
     std::atomic<float> phonesGain{0.9f};
@@ -150,9 +153,9 @@ private:
     SpscRing<Trash> trash_{1024};
 
     std::array<StereoBlock, kDecks + 1> deckOut_;
-    StereoBlock master_, phones_, samplerOut_;
+    StereoBlock master_, phones_, samplerOut_, pianoOut_;
     Limiter limiter_, phonesLimiter_;
-    Smooth masterSmooth_{1, 1, 10}, samplerSmooth_{0.8f, 0.8f, 10}, duck_{1, 1, 60}, micSmooth_{0, 0, 20};
+    Smooth masterSmooth_{1, 1, 10}, samplerSmooth_{0.8f, 0.8f, 10}, pianoSmooth_{0.8f, 0.8f, 10}, duck_{1, 1, 60}, micSmooth_{0, 0, 20};
     int leader_ = -1;
     bool realign_ = false;  // followers check their beat once the new leader has moved
     LeaderClock leaderClock_;

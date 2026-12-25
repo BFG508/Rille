@@ -5,6 +5,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Whole-program optimisation across the engine, the decoders and Oboe.
+add_compile_options($<$<NOT:$<CONFIG:Debug>>:-flto=thin>)
+add_link_options($<$<NOT:$<CONFIG:Debug>>:-flto=thin>)
+
 option(RILLE_TESTS "Build the engine test runner" OFF)
 
 add_library(rille_core STATIC
@@ -30,8 +34,10 @@ if (RILLE_TESTS)
     target_include_directories(rille_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(rille_tests rille_core)
 else ()
-    find_package(oboe REQUIRED CONFIG)
+    # Oboe and the C++ library are linked in: one small file per processor instead of three.
+    add_subdirectory(third_party/oboe EXCLUDE_FROM_ALL)
+    target_compile_options(oboe PRIVATE -O2 -fvisibility=hidden -ffunction-sections -fdata-sections)
     add_library(rille SHARED engine/AudioIo.cpp jni/Bridge.cpp)
-    target_link_libraries(rille rille_core oboe::oboe android)
-    target_link_options(rille PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+    target_link_libraries(rille rille_core oboe android)
+    target_link_options(rille PRIVATE -Wl,--gc-sections -Wl,--icf=all -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
 endif ()

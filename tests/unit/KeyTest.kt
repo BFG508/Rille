@@ -47,4 +47,11 @@ class KeyTest {
         }
         assertNull(Key.shiftTo(-1, 3))
     }
+
+    @Test fun `a key has its own seven notes`() {
+        fun notes(key: Int) = (0..11).filter { Key.has(key, it) }
+        assertEquals(listOf(0, 2, 4, 5, 7, 9, 11), notes(0))
+        for (k in 0..11) assertEquals(notes(k), notes(12 + (k + 9) % 12)) // the relative minor
+        assertEquals(12, notes(-1).size)
+    }
 }

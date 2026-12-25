@@ -356,7 +356,7 @@ Analyzer::Tempo Analyzer::findTempo() {
     }
     out.steady = tm.size() < 3 || straight > 0.78 * all;
     f += out.steady ? slope : 0.0;
-    out.confidence = clampT(static_cast<float>(bestScore / 2.5), 0.0f, 1.0f);
+    out.confidence = clampT(static_cast<float>(bestScore / 2.5), 0.0f, kSureEnough);
 
     if (out.steady) {
         double bpm = f * 60.0;
@@ -372,7 +372,13 @@ Analyzer::Tempo Analyzer::findTempo() {
         const double cycles = -c.phase() / kTwoPi;  // peak of the fundamental, in beats
         out.hz = f;
         out.phase = cycles / f + (kWin * 0.5) / fd_;
-        out.phase = refinePhase(1.0 / f, out.phase);
+        const double middle = out.phase + std::round((total * 0.5 - out.phase) * f) / f;
+        double period = straighten(1.0 / f, out.phase);
+        // Most music is made at a round tempo. Take it when the whole track cannot tell the difference.
+        const double fine = 60.0 / period, round = std::round(fine * 2.0) / 2.0;
+        if (std::fabs(round / fine - 1.0) * total < 0.002) period = 60.0 / round;
+        out.hz = 1.0 / period;
+        out.phase = refinePhase(period, middle);
     } else {
         out.hz = f;
         out.beats = trackBeats(f);
@@ -449,28 +455,102 @@ std::vector<double> Analyzer::trackBeats(double hz) const {
     return beats;
 }
 
-// Folds the 1 ms envelope on the beat period: hundreds of beats average into one clean attack, whose
-// foot is where the grid belongs.
-double Analyzer::refinePhase(double period, double phase) const {
+// Adds up how fast the 1 ms envelope rises around every beat between two moments. Hundreds of beats average
+// into one clean attack. Where a beat falls between two envelope points differs from beat to beat, and that is
+// what gives the average its resolution: each point counts for the two places it lies between.
+void Analyzer::fold(double period, double phase, double from, double to, Attack& prof) const {
     const double hopSec = static_cast<double>(envHop_) / sr_;
     const int n = static_cast<int>(envF_.size());
-    constexpr int kSpan = 70;
-    std::array<double, kSpan * 2 + 1> prof{};
-    const double total = n * hopSec;
-    phase -= std::floor(phase / period) * period;
-    for (double t = phase; t < total; t += period) {
-        const int c = static_cast<int>(std::lround(t / hopSec));
+    prof.fill(0.0);
+    for (double beat = std::max(0.0, std::ceil((from - phase) / period));; ++beat) {
+        const double t = phase + beat * period;
+        if (t >= to) break;
+        const int c = static_cast<int>(std::floor(t / hopSec));
         if (c - kSpan - 4 < 0 || c + kSpan >= n) continue;
-        for (int j = -kSpan; j <= kSpan; ++j) {
+        const double part = t / hopSec - c;
+        for (int j = -kSpan + 1; j <= kSpan; ++j) {
             const int i = c + j;
             const double full = std::log((envF_[i] + 0.004) / (envF_[i - 3] + 0.004));
             const double low = std::log((envL_[i] + 0.004) / (envL_[i - 4] + 0.004));
-            prof[j + kSpan] += clampT(full, 0.0, 1.5) + clampT(low, 0.0, 1.5);
+            const double v = clampT(full, 0.0, 1.5) + clampT(low, 0.0, 1.5);
+            prof[j + kSpan] += v * (1.0 - part);
+            prof[j + kSpan - 1] += v * part;
         }
     }
+}
+
+// The spectrum gives the tempo to a few hundredths of a BPM, which is still tens of milliseconds by the end of a
+// track. Here the attacks of each stretch are laid over each other: with the right period they pile up in one
+// place. First every slip that could be is tried, then what is left is read as a straight line. The beat in the
+// middle of the track stays where it was.
+double Analyzer::straighten(double period, double phase) const {
+    const double hopSec = static_cast<double>(envHop_) / sr_, total = static_cast<double>(envF_.size()) * hopSec;
+    const int parts = clampT(static_cast<int>(total / 8.0), 4, 48);
+    std::vector<Attack> part(parts);
+    std::vector<double> where(parts);
+    const double middle = phase + std::round((total * 0.5 - phase) / period) * period;
+    const auto measure = [&] {
+        phase = middle - std::floor(middle / period) * period;
+        for (int k = 0; k < parts; ++k) {
+            fold(period, phase, total * k / parts, total * (k + 1) / parts, part[k]);
+            where[k] = total * (k + 0.5) / parts - middle;
+            // Every stretch has a say, but a loud one does not decide alone.
+            double mean = 0, power = 1e-6;
+            for (double v : part[k]) mean += v / part[k].size();
+            for (double v : part[k]) power += (v - mean) * (v - mean);
+            const double scale = 1.0 / std::sqrt(std::sqrt(power));
+            for (double& v : part[k]) v = (v - mean) * scale;
+            // Slightly rounded, so that whole points have no edge over the ones in between.
+            for (int pass = 0; pass < 2; ++pass)
+                for (int j = 0; j < kSpan * 2; ++j) part[k][j] = 0.5 * (part[k][j] + part[k][j + 1]);
+        }
+    };
+    // All stretches added up as if the track slipped by `slip` points from end to end.
+    const auto pile = [&](double slip, Attack& sum) {
+        sum.fill(0.0);
+        for (int k = 0; k < parts; ++k) {
+            const double shift = slip * where[k] / total, whole = std::floor(shift), frac = shift - whole;
+            const int s = static_cast<int>(whole);
+            for (int j = std::max(0, -s); j < kSpan * 2 && j + s + 1 <= kSpan * 2; ++j)
+                if (j + s >= 0) sum[j] += part[k][j + s] * (1.0 - frac) + part[k][j + s + 1] * frac;
+        }
+        double sharp = 0;
+        for (double v : sum) sharp += v * v;
+        return sharp;
+    };
+    Attack sum;
+    for (const double reach : {80.0, 12.0, 3.0}) {
+        measure();
+        const double step = reach / 40.0;
+        double best = -1, at = 0;
+        for (double slip = -reach; slip <= reach + 1e-9; slip += step) {
+            const double s = pile(slip, sum);
+            if (s > best) {
+                best = s;
+                at = slip;
+            }
+        }
+        const double a = pile(at - step, sum), c = pile(at + step, sum), den = a - 2 * best + c;
+        if (std::fabs(den) > 1e-12) at += clampT(0.5 * (a - c) / den, -0.5, 0.5) * step;
+        // Most music is made at a round tempo: it wins unless the attacks clearly say otherwise.
+        if (reach > 50.0) {
+            const double fine = 60.0 / (period * (1.0 + at * hopSec / total)), round = std::round(fine);
+            const double slip = (60.0 / round / period - 1.0) * total / hopSec;
+            if (std::fabs(slip) < reach && pile(slip, sum) > best * 0.75) at = slip;
+        }
+        period *= 1.0 + at * hopSec / total;
+    }
+    return period;
+}
+
+// The foot of the average attack is where the grid belongs.
+double Analyzer::refinePhase(double period, double phase) const {
+    const double hopSec = static_cast<double>(envHop_) / sr_;
+    phase -= std::floor(phase / period) * period;
+    Attack prof, sm{};
+    fold(period, phase, 0.0, static_cast<double>(envF_.size()) * hopSec, prof);
     int at = 0;
     double top = -1;
-    std::array<double, kSpan * 2 + 1> sm{};
     for (int j = 1; j < kSpan * 2; ++j) sm[j] = 0.25 * prof[j - 1] + 0.5 * prof[j] + 0.25 * prof[j + 1];
     for (int j = 1; j < kSpan * 2; ++j) {
         const double d = std::fabs(j - kSpan) * hopSec;
@@ -481,8 +561,11 @@ double Analyzer::refinePhase(double period, double phase) const {
         }
     }
     int foot = at;
-    while (foot > 1 && at - foot < 10 && sm[foot - 1] > 0.35 * sm[at]) --foot;
-    double t = phase + (foot - kSpan + 1.0) * hopSec;
+    const double line = 0.35 * sm[at];
+    while (foot > 1 && at - foot < 10 && sm[foot - 1] > line) --foot;
+    // The attack starts where the profile crosses the line, not at the nearest point after it.
+    const double cross = sm[foot] > sm[foot - 1] ? clampT((sm[foot] - line) / (sm[foot] - sm[foot - 1]), 0.0, 1.0) : 0.0;
+    double t = phase + (foot - cross - kSpan + 1.5) * hopSec;
     t -= std::floor(t / period) * period;
     return t;
 }
@@ -833,7 +916,7 @@ std::shared_ptr<Analysis> Analyzer::finish(const std::atomic<bool>* cancel) {
 
 namespace {
 constexpr uint32_t kMagic = 0x31524353;  // "SCR1"
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 
 template <typename T>
 bool put(FILE* f, const T& v) { return std::fwrite(&v, sizeof(T), 1, f) == 1; }
@@ -873,13 +956,15 @@ std::shared_ptr<Analysis> Analysis::load(const std::string& path) {
     auto a = std::make_shared<Analysis>();
     uint32_t magic = 0, version = 0;
     uint8_t st = 1;
-    const bool ok = get(f, magic) && magic == kMagic && get(f, version) && version == kVersion && get(f, a->sampleRate) &&
+    const bool ok = get(f, magic) && magic == kMagic && get(f, version) && (version == kVersion || version == 2) && get(f, a->sampleRate) &&
                     get(f, a->frames) && get(f, a->bpm) && get(f, st) && get(f, a->beatConfidence) && get(f, a->key) &&
                     get(f, a->keyConfidence) && get(f, a->lufs) && get(f, a->peak) && get(f, a->firstSound) &&
                     get(f, a->lastSound) && getVec(f, a->anchors, 1u << 20) && getVec(f, a->onsets, 1u << 24) &&
                     getVec(f, a->sections, 1u << 16) && getVec(f, a->wave, 1u << 28);
     std::fclose(f);
     if (!ok) return nullptr;
+    // Up to version 2 a measured grid could look like one corrected by hand.
+    if (version == 2) a->beatConfidence = std::min(a->beatConfidence, kSureEnough);
     a->steady = st != 0;
     return a;
 }

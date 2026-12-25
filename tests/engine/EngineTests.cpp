@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <string>
@@ -153,6 +154,94 @@ void testAnalysis() {
     }
 }
 
+// How far the measured beats are from the real ones, at the start and at the end, over many tempos.
+// One note alone, as loud as it was struck.
+std::vector<float> note(int sound, int midi, double held, double seconds, int sr, float velocity = 0.8f) {
+    Engine e;
+    e.setSampleRate(sr);
+    e.piano.sound = sound;
+    e.command(Op::KeyDown, midi, velocity);
+    std::vector<float> out = run(e, held, sr);
+    e.command(Op::KeyUp, midi);
+    const std::vector<float> rest = run(e, seconds - held, sr);
+    out.insert(out.end(), rest.begin(), rest.end());
+    return out;
+}
+
+void testPiano() {
+    const int sr = 48000;
+    double cents = 0, step = 0, peak = 0, tail = 0;
+    for (int sound = 0; sound < static_cast<int>(PianoSound::Count); ++sound) {
+        for (const int midi : {33, 48, 60, 69, 84, 96}) {
+            const auto x = note(sound, midi, 1.0, 3.0, sr);
+            // Turn the first harmonic to a standstill and see how fast its phase still moves.
+            const double hz = 440.0 * std::exp2((midi - 69) / 12.0);
+            const int span = static_cast<int>(std::round(0.3 * hz) / hz * sr);
+            double off = 0;  // the pairs lean one to each side, and what counts is their middle
+            for (int ch = 0; ch < 2; ++ch) {
+                std::array<double, 2> phase{};
+                for (int part = 0; part < 2; ++part) {
+                    double re = 0, im = 0;
+                    for (int i = 0; i < span; ++i) {
+                        const int at = i + sr / 10 + part * span;
+                        const double t = at / static_cast<double>(sr), v = x[at * 2 + ch] * (0.5 - 0.5 * std::cos(2 * kPiD * i / span));
+                        re += v * std::cos(2 * kPiD * hz * t);
+                        im += v * std::sin(2 * kPiD * hz * t);
+                    }
+                    phase[part] = std::atan2(-im, re) / (2 * kPiD);
+                }
+                off += wrapCentered(phase[1] - phase[0]) / (static_cast<double>(span) / sr) / hz / 2;
+            }
+            cents = std::max(cents, std::fabs(1200 * std::log2(1 + off)));
+            if (std::getenv("RILLE_VERBOSE")) std::printf("      sound %d, note %d: %+.2f cents\n", sound, midi, 1200 * std::log2(1 + off));
+            for (size_t i = 0; i < x.size(); ++i) peak = std::max(peak, static_cast<double>(std::fabs(x[i])));
+            for (size_t i = x.size() - sr / 5; i < x.size(); ++i) if (midi <= 88) tail = std::max(tail, static_cast<double>(std::fabs(x[i])));
+            // A click when the key is let go would stand out from the steps the note was already making.
+            double before = 1e-9, after = 0;
+            for (int i = sr * 9 / 10; i < sr; ++i) before = std::max(before, std::fabs(static_cast<double>(x[i * 2]) - x[i * 2 - 2]));
+            for (int i = sr; i < sr * 11 / 10; ++i) after = std::max(after, std::fabs(static_cast<double>(x[i * 2]) - x[i * 2 - 2]));
+            step = std::max(step, after / before);
+        }
+    }
+    check(cents < 1.5, "piano in tune", fmt("%.1f cents off at most", cents));
+    check(step < 1.3 && tail < 1e-4 && peak > 0.05 && peak < 0.9, "piano notes end cleanly", fmt("step %.2f, tail %.6f, peak %.2f", step, tail, peak));
+
+    // Both hands flat on the keyboard, over and over, with the pedal down.
+    Engine e;
+    e.setSampleRate(sr);
+    e.piano.sustain = true;
+    double loudest = 0, spent = 0;
+    for (int round = 0; round < 12; ++round) {
+        for (int k = 0; k < 10; ++k) e.command(Op::KeyDown, 36 + (round * 5 + k * 5) % 52, 1.0);
+        const auto t0 = std::chrono::steady_clock::now();
+        for (const float v : run(e, 0.5, sr)) loudest = std::max(loudest, static_cast<double>(std::fabs(v)));
+        spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    }
+    check(loudest <= 1.0 && loudest > 0.2, "piano under two hands", fmt("peak %.2f, %.1f %% of a core", loudest, spent / 6.0 * 100));
+}
+
+void testGrid() {
+    double startLow = 1e9, startHigh = -1e9, drift = 0;
+    int n = 0;
+    for (const int sr : {44100, 48000}) {
+        for (int k = 0; k < 14; ++k) {
+            // The last two are almost round, and must not be rounded.
+            const double bpm = k == 12 ? 120.02 : k == 13 ? 97.98 : 86.0 + 7.313 * k + (k % 3 == 0 ? 0.0 : 0.271 * k), offset = 0.05 + 0.1237 * k, seconds = k % 4 == 1 || k > 11 ? 200 : 60;
+            const auto a = analyseSong(house(bpm, seconds, offset, sr, k));
+            if (a->anchors.empty()) continue;
+            // Half or double is a matter of taste, and of another test: here only the alignment counts.
+            const double fpb = 60.0 / bpm * sr * std::exp2(std::round(std::log2(a->anchors[0].framesPerBeat * bpm / 60.0 / sr))), err = wrapCentered((a->anchors[0].frame - offset * sr) / fpb) * 60000.0 / bpm;
+            const double slip = (a->anchors[0].framesPerBeat - fpb) / fpb * seconds * 1000;
+            if (std::getenv("RILLE_VERBOSE")) std::printf("      %.3f BPM at %d: %+.3f ms at the start, %+.3f more after %.0f s\n", bpm, sr, err, slip, seconds);
+            startLow = std::min(startLow, err);
+            startHigh = std::max(startHigh, err);
+            drift = std::max(drift, std::fabs(slip));
+            ++n;
+        }
+    }
+    check(n == 28 && startLow > -0.6 && startHigh < 0.6 && drift < 0.7, "grid across tempos", fmt("start from %+.2f to %+.2f ms, drift by the end %.2f ms", startLow, startHigh, drift));
+}
+
 void testSync() {
     const int sr = 48000;
     for (const auto& [ba, bb] : {std::pair{124.0, 131.5}, std::pair{128.0, 125.37}, std::pair{174.0, 87.4}}) {
@@ -188,7 +277,7 @@ void testSync() {
                 ++count;
             }
         }
-        check(count > 40 && worst < 1.0 && doubles == 0, "two decks in sync", fmt("%.0f/%.0f BPM: mean %.3f ms, worst %.3f ms over %d beats, %d double hits", ba, bb, sum / std::max(1, count), worst, count, doubles));
+        check(count > 40 && worst < 0.15 && doubles == 0, "two decks in sync", fmt("%.0f/%.0f BPM: mean %.3f ms, worst %.3f ms over %d beats, %d double hits", ba, bb, sum / std::max(1, count), worst, count, doubles));
     }
 }
 
@@ -311,7 +400,8 @@ void testLoop() {
 
 void testKeylock() {
     const int sr = 48000;
-    for (const float tempo : {0.06f, -0.08f, 0.16f}) {
+    // With hits listed but none in the music, every return to the beat is laid bare.
+    for (const auto& [tempo, hits] : {std::pair{0.06f, false}, std::pair{-0.08f, false}, std::pair{0.16f, false}, std::pair{0.06f, true}, std::pair{-0.08f, true}}) {
         Engine e;
         e.setSampleRate(sr);
         Song s{sr, std::vector<float>(static_cast<size_t>(sr * 40) * 2), 0};
@@ -321,7 +411,7 @@ void testKeylock() {
             for (double hz : notes) v += 0.12 * std::sin(2 * kPiD * hz * i / sr);
             s.x[2 * i] = s.x[2 * i + 1] = static_cast<float>(v);
         }
-        e.loadTrack(0, toPcm(s), nullptr, nullptr, 0);
+        e.loadTrack(0, toPcm(s), nullptr, hits ? beatOnsets(248, 40, sr) : nullptr, 0);
         e.decks[0].tempo = tempo;
         e.command(Op::Play, 0);
         run(e, 1.0, sr);
@@ -343,7 +433,7 @@ void testKeylock() {
             for (int k = best - 30; k <= best + 30; ++k) tone += re[k] * re[k] + im[k] * im[k];
         }
         const double thd = 10 * std::log10(std::max(1e-12, (all - tone) / all));
-        check(std::fabs(speed - 1 - tempo) < 1e-4 && cents < 4 && thd < -12, "key lock", fmt("%+.0f %%: pitch error %.1f cents, artefacts %.1f dB", tempo * 100, cents, thd));
+        check(std::fabs(speed - 1 - tempo) < 1e-4 && (hits ? thd < -9 : cents < 4 && thd < -12), "key lock", fmt("%+.0f %%%s: pitch error %.1f cents, artefacts %.1f dB", tempo * 100, hits ? ", eight hits a bar" : "", cents, thd));
     }
 }
 
@@ -492,7 +582,7 @@ int main(int argc, char** argv) {
         const char* name;
         void (*run)();
     };
-    static const Test tests[] = {{"transparency", testTransparency}, {"sync", testSync}, {"bars", testBars}, {"late", testLate}, {"loop", testLoop},
+    static const Test tests[] = {{"transparency", testTransparency}, {"grid", testGrid}, {"piano", testPiano}, {"sync", testSync}, {"bars", testBars}, {"late", testLate}, {"loop", testLoop},
                                  {"keylock", testKeylock}, {"limiter", testLimiter}, {"scratch", testScratch},
                                  {"analysis", testAnalysis}, {"storage", testStorage}, {"speed", testSpeed}};
     for (const Test& t : tests) {

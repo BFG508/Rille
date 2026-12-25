@@ -59,6 +59,7 @@
     <string name="tab_loops">Loops</string>
     <string name="tab_fx">Efectos</string>
     <string name="tab_sampler">Sampler</string>
+    <string name="tab_piano">Piano</string>
 
     <!-- mixer -->
     <string name="eq_high">Agudos</string>
@@ -125,6 +126,19 @@
     <string name="fx_drive_note">Calienta y aprieta</string>
     <string name="fx_noise">Ruido</string>
     <string name="fx_noise_note">Subidas y bajadas de ruido filtrado</string>
+
+    <!-- piano -->
+    <string name="piano_grand">Piano</string>
+    <string name="piano_electric">Eléctrico</string>
+    <string name="piano_organ">Órgano</string>
+    <string name="piano_synth">Sinte</string>
+    <string name="piano_sound">Sonido: %s. Toca para cambiar</string>
+    <string name="piano_sustain">Sostener</string>
+    <string name="piano_in_key">En tono</string>
+    <string name="piano_in_key_detail">Tocar solo notas de la tonalidad del tema</string>
+    <string name="piano_lower">Una octava más grave</string>
+    <string name="piano_higher">Una octava más aguda</string>
+    <string name="piano_keys">Teclado del piano</string>
 
     <!-- sampler -->
     <string name="bank_live">Directo</string>

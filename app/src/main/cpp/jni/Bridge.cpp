@@ -66,7 +66,7 @@ FN(void, outputInfo)(JNIEnv* env, jobject, jintArray out) {
 // --- commands and parameters ---------------------------------------------------------------------
 
 FN(void, command)(JNIEnv*, jobject, jint op, jint target, jdouble a, jdouble b, jlong i) {
-    if (g && op >= 0 && op <= static_cast<int>(Op::PadStopAll)) g->engine.command(static_cast<Op>(op), target, a, b, i);
+    if (g && op >= 0 && op <= static_cast<int>(Op::KeysStop)) g->engine.command(static_cast<Op>(op), target, a, b, i);
 }
 FN(void, jog)(JNIEnv*, jobject, jint deck, jlong timeNs, jdouble frames, jint session) {
     if (deckOk(deck)) g->engine.decks[deck].jog.push({timeNs, frames, static_cast<uint32_t>(session)});
@@ -119,6 +119,9 @@ FN(void, mixParam)(JNIEnv*, jobject, jint what, jfloat v) {
         case 9: e.micGain = v; break;
         case 10: e.micDuck = v; break;
         case 11: e.sampler.quantize = v > 0.5f; break;
+        case 12: e.pianoGain = v; break;
+        case 13: e.piano.sound = static_cast<int>(v); break;
+        case 14: e.piano.sustain = v > 0.5f; break;
         default: break;
     }
 }

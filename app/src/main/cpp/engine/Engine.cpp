@@ -25,6 +25,7 @@ void Engine::setSampleRate(int sr) {
     }
     for (auto& u : fx) u.setup(sr_);
     sampler.setup(sr_);
+    piano.setup(sr_);
     limiter_.setup(sr_);
     phonesLimiter_.setup(sr_);
     clockNs_ = 0;
@@ -101,6 +102,18 @@ void Engine::execute(const Cmd& c) {
     }
     if (c.op == Op::PadStopAll) {
         sampler.stopAll();
+        return;
+    }
+    if (c.op == Op::KeyDown) {
+        piano.down(c.target, static_cast<float>(c.a));
+        return;
+    }
+    if (c.op == Op::KeyUp) {
+        piano.up(c.target);
+        return;
+    }
+    if (c.op == Op::KeysStop) {
+        piano.stopAll();
         return;
     }
     if (c.op == Op::LoadPad) {
@@ -290,6 +303,14 @@ void Engine::block(int n) {
     samplerSmooth_.target = samplerGain.load(std::memory_order_relaxed);
     const auto [p0, ps] = samplerSmooth_.ramp(n, sr_);
     if (pads) applyGainRamp(samplerOut_, p0, ps, n);
+    // The piano shares the sampler's channel, so effects and headphones treat them as one.
+    pianoSmooth_.target = pianoGain.load(std::memory_order_relaxed);
+    const auto [k0, ks] = pianoSmooth_.ramp(n, sr_);
+    pianoOut_.clear(n);
+    if (piano.process(pianoOut_, n)) {
+        applyGainRamp(pianoOut_, k0, ks, n);
+        samplerOut_.add(pianoOut_, n);
+    }
     if (samplerPfl.load(std::memory_order_relaxed)) phones_.add(samplerOut_, n);
     for (auto& u : fx) u.process(4, common, samplerOut_, n);
     master_.add(samplerOut_, n);
