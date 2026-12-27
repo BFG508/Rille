@@ -211,7 +211,7 @@ fun MenuSheet(nav: Nav) {
                     Knob(console.mixer.pianoGain, console.mixer::turnPiano, tr(R.string.tab_piano), size = 52.dp, centred = false, from = 0f, reset = 0.8f)
                     Label(tr(R.string.tab_piano), Modifier.padding(top = 4.dp), Type.small, Ink.soft)
                 }
-                if (app.settings.phonesMode != 0) {
+                if (console.hasCueBus) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Knob(console.mixer.phonesGain, console.mixer::turnPhones, tr(R.string.phones), size = 52.dp, centred = false, from = 0f, reset = 0.8f, ink = Ink.warn)
                         Label(tr(R.string.phones), Modifier.padding(top = 4.dp), Type.small, Ink.soft)
@@ -345,13 +345,34 @@ fun SettingsPage(nav: Nav) {
 
             Head(tr(R.string.set_audio))
             val four = remember(console.output.devicesTick) { console.output.hasFourChannels() }
+            val dualAvailable = remember(console.output.devicesTick) { console.output.canDualRoute() }
+            val modes = remember(four, dualAvailable, s.phonesMode) {
+                buildList {
+                    add(0); add(1); add(2)
+                    if (four) add(3)
+                    if (dualAvailable || s.phonesMode == 4) add(4)
+                }
+            }
             val phonesIndex = s.phonesMode.coerceIn(PHONES.indices)
-            Pick(tr(R.string.set_phones), tr(PHONES[phonesIndex].second), if (four) listOf(0, 1, 2, 3) else listOf(0, 1, 2), phonesIndex, { console.mixer.phonesMode(it); console.output.start() }) { tr(PHONES[it.coerceIn(PHONES.indices)].first) }
+            Pick(tr(R.string.set_phones), tr(PHONES[phonesIndex].second), modes, phonesIndex, { console.mixer.phonesMode(it); console.output.start() }) { tr(PHONES[it.coerceIn(PHONES.indices)].first) }
+            if (s.phonesMode == 4) {
+                when (console.output.dualStatus) {
+                    Output.DualStatus.Active -> Label(tr(R.string.phones_dual_active), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Type.small, Ink.soft, lines = 3)
+                    Output.DualStatus.Fallback -> Label(tr(R.string.phones_dual_fallback), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Type.small, Ink.warn, lines = 3)
+                    Output.DualStatus.Off -> Unit
+                }
+            }
             val devices = remember(console.output.devicesTick) { console.output.devices() }
             if (devices.size > 1 && Build.VERSION.SDK_INT >= 23) {
                 Head(tr(R.string.set_output))
                 SheetRow(tr(R.string.output_auto), { console.output.choose(0) }, trailing = { if (console.output.device == 0) Icon(Icons.check, null, size = 18.dp) })
                 for (d in devices) SheetRow(deviceName(d.type, d.productName.toString()), { console.output.choose(d.id) }, trailing = { if (console.output.device == d.id) Icon(Icons.check, null, size = 18.dp) })
+                if (s.phonesMode == 4) {
+                    Head(tr(R.string.set_cue_output))
+                    for (d in devices.filter { console.output.device == 0 || it.id != console.output.device }) {
+                        SheetRow(deviceName(d.type, d.productName.toString()), { console.output.chooseCue(d.id) }, trailing = { if (console.output.cueDevice == d.id) Icon(Icons.check, null, size = 18.dp) })
+                    }
+                }
             }
             Pick(tr(R.string.set_buffer), tr(R.string.set_buffer_detail), listOf(1, 2, 4, 8), s.bursts, { s.bursts = it; console.output.start() }) { tr(when (it) { 1 -> R.string.buffer_min; 2 -> R.string.buffer_normal; 4 -> R.string.buffer_safe; else -> R.string.buffer_max }) }
             var report by remember { mutableStateOf<Output.Report?>(null) }
@@ -394,7 +415,7 @@ fun SettingsPage(nav: Nav) {
 }
 
 private val PHONES = listOf(
-    R.string.phones_off to R.string.phones_off_detail, R.string.phones_left to R.string.phones_split_detail, R.string.phones_right to R.string.phones_split_detail, R.string.phones_pair to R.string.phones_pair_detail,
+    R.string.phones_off to R.string.phones_off_detail, R.string.phones_left to R.string.phones_split_detail, R.string.phones_right to R.string.phones_split_detail, R.string.phones_pair to R.string.phones_pair_detail, R.string.phones_dual to R.string.phones_dual_detail,
 )
 
 @Composable

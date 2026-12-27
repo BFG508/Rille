@@ -34,6 +34,12 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android --target i686-linux-android
           rustup default stable
+      - name: Check zero unsafe in Rust
+        run: |
+          if grep -rnE '\bunsafe\s*(\{|fn|impl|trait)' rust/src tests/engine; then
+            echo "::error::unsafe Rust code is forbidden"
+            exit 1
+          fi
       - name: Rust engine tests
         run: cargo test --manifest-path rust/Cargo.toml --release
       - name: Unit tests, lint, debug APK and androidTest compile

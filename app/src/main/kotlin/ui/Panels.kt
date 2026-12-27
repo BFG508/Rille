@@ -452,7 +452,7 @@ fun TempoColumn(deck: Deck, modifier: Modifier = Modifier) {
 fun MasterKnobs(console: Console, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val m = console.mixer
     Turn(tr(R.string.master), m.master, m::moveMaster, 0.8f)
-    if (LocalApp.current.settings.phonesMode != 0) {
+    if (console.hasCueBus) {
         Turn(tr(R.string.phones), m.phonesGain, m::turnPhones, 0.8f)
         Turn(tr(R.string.phones_mix), m.phonesMix, m::turnPhonesMix, 0f)
     }

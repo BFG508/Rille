@@ -887,3 +887,40 @@ fn decode_assets() {
     }
     assert!(checked >= 20, "expected bundled audio assets, checked={checked}");
 }
+
+#[test]
+fn dual_device_bus() {
+    use std::sync::atomic::Ordering;
+    let sr = 48_000;
+    let e = Engine::new();
+    e.set_sample_rate(sr);
+    let pcm = to_pcm(&house(128.0, 4.0, 0.0, sr, 9, false));
+    e.load_track(0, Some(pcm), None, None, 0.0, 0);
+    e.strip_params[0].set_fader(0.0);
+    e.strip_params[0].pfl.store(true, Ordering::Relaxed);
+    e.phones_mode
+        .store(PhonesMode::DualDevice as i32, Ordering::Relaxed);
+    e.command(Op::Play, 0, 0.0, 0.0, 0);
+    // Let the 5 ms fader smoother settle to 0.0 before measuring master bleed.
+    run(&e, 0.06, sr);
+
+    let mut quad = vec![0.0_f32; 192 * 4];
+    let mut master_pk = 0.0_f32;
+    let mut cue_pk = 0.0_f32;
+    for _ in 0..8 {
+        e.render(&mut quad, 192, 4);
+        for i in 0..192 {
+            master_pk = master_pk.max(quad[i * 4].abs()).max(quad[i * 4 + 1].abs());
+            cue_pk = cue_pk.max(quad[i * 4 + 2].abs()).max(quad[i * 4 + 3].abs());
+        }
+    }
+    assert!(
+        master_pk < 1e-4 && cue_pk > 0.01,
+        "dual_device_bus failed: master_pk={master_pk:.6} cue_pk={cue_pk:.6}"
+    );
+
+    let mut stereo = vec![0.0_f32; 192 * 2];
+    e.render(&mut stereo, 192, 2);
+    let stereo_pk = stereo.iter().fold(0.0_f32, |m, &v| m.max(v.abs()));
+    assert!(stereo_pk < 1e-4, "expected silent stereo fallback, got {stereo_pk:.6}");
+}

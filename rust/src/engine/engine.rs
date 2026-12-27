@@ -120,6 +120,7 @@ pub enum PhonesMode {
     SplitCueLeft = 1,
     SplitCueRight = 2,
     SecondPair = 3,
+    DualDevice = 4,
 }
 
 pub struct StripParams {
@@ -1285,7 +1286,10 @@ impl Engine {
             self.block(&mut a, n);
             let mode = self.phones_mode.load(Ordering::Relaxed);
             let base = done * channels;
-            if channels >= 4 && mode == PhonesMode::SecondPair as i32 {
+            if channels >= 4
+                && (mode == PhonesMode::SecondPair as i32
+                    || mode == PhonesMode::DualDevice as i32)
+            {
                 for i in 0..n {
                     let o = base + i * channels;
                     out[o] = a.master.l[i];

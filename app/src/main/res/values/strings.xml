@@ -377,7 +377,12 @@
     <string name="phones_split_detail">Con un cable divisor: un lado es el máster y el otro los auriculares, los dos en mono</string>
     <string name="phones_pair">3-4</string>
     <string name="phones_pair_detail">Máster en las salidas 1-2 de la tarjeta y auriculares en la 3-4, en estéreo</string>
+    <string name="phones_dual">Dual</string>
+    <string name="phones_dual_detail">Máster y auriculares en dos salidas distintas (Android 6+, según compatibilidad del móvil)</string>
+    <string name="phones_dual_active">Salida dual activa: máster y auriculares van por dispositivos distintos.</string>
+    <string name="phones_dual_fallback">Este móvil no permite dos salidas a la vez. Usando la salida normal.</string>
     <string name="set_output">Salida</string>
+    <string name="set_cue_output">Salida de auriculares</string>
     <string name="output_auto">La que elija Android</string>
     <string name="out_speaker">Altavoz del móvil</string>
     <string name="out_jack">Conector de auriculares</string>
@@ -439,7 +444,7 @@
     <string name="help_fx">Efectos</string>
     <string name="help_fx_text">Mantén el dedo en la superficie y muévelo: de izquierda a derecha cambia la cantidad, de abajo arriba la mezcla. «Fijo» lo deja puesto al soltar.</string>
     <string name="help_phones">Escuchar antes por los auriculares</string>
-    <string name="help_phones_text">Con un cable divisor mono, un lado va a los altavoces y el otro a tus auriculares. Con una tarjeta USB de cuatro salidas, tienes los dos en estéreo. Se elige en Ajustes, Audio.</string>
+    <string name="help_phones_text">Con un cable divisor mono, un lado va a los altavoces y el otro a tus auriculares. Con una tarjeta USB de cuatro salidas, tienes los dos en estéreo. En móviles Android 6 o superior compatibles también puedes intentar salida dual en dos dispositivos distintos; si el móvil no lo permite, vuelve a la salida normal. Se elige en Ajustes, Audio.</string>
     <string name="help_keys">Teclado</string>
     <string name="help_keys_text">Plato izquierdo: A cue, S reproducir, D sync, F loop de 4, Q W E R cues.\nPlato derecho: J cue, K reproducir, L sync, H loop de 4, U I O P cues.\nComa y punto mueven el crossfader. M mezcla.</string>
     <string name="credits">Motor de audio en Rust con AAudio, OpenSL ES y Symphonia (MPL-2.0). Letra basada en Saira (Omnibus-Type, SIL OFL 1.1). Los temas de demostración y los sonidos del sampler son de Rille y puedes usarlos donde quieras.</string>

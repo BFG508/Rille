@@ -11,7 +11,7 @@ The repository uses only two languages: Kotlin for Android, platform I/O and the
 | Area | Capabilities |
 |---|---|
 | Decks and sync | Two or four decks, bar-accurate phase lock, variable-tempo beat grids, key lock, slip mode, spinback and jog scratch |
-| Mixer and effects | Channel trim, three-band EQ, sweep filter, crossfader, cue split output, master limiter and routable beat effects |
+| Mixer and effects | Channel trim, three-band EQ, sweep filter, crossfader, split cue, 4-channel USB output, dual-device cue with fallback on Android 6+, master limiter and routable beat effects |
 | Loops and cues | Quantized beat loops, loop roll, hot cues, beat jump and saved song sections |
 | Instruments | Eight-pad sampler with user audio imports and a two-octave digital piano tuned to the deck key |
 | Recording and automix | Master output recording to WAV or M4A and automatic transitions between queued tracks |

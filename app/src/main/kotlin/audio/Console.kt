@@ -49,6 +49,8 @@ class Console(
         private set
     val audible: Boolean
         get() = playing || sampler.active != 0L || piano.held.isNotEmpty() || preview.sounding || output.micOn
+    val hasCueBus: Boolean
+        get() = settings.phonesMode in 1..3 || (settings.phonesMode == 4 && output.dualStatus == Output.DualStatus.Active)
     var masterBpm by mutableFloatStateOf(0f)
         private set
     /** Ran just before anything starts to sound: audio focus, service. */

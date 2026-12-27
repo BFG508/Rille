@@ -492,7 +492,7 @@ fun Cover(t: Track, size: Dp, modifier: Modifier = Modifier) {
     val art by rememberArt(app.artwork, t, 128)
     val on = console.preview.uri == t.uri
     // Listening out loud while the room is dancing would be a disaster: only through a cue bus.
-    val allowed = !console.playing || app.settings.phonesMode != 0
+    val allowed = !console.playing || console.hasCueBus
     Box(
         modifier.size(size).clip(Corner).background(Ink.raised)
             .then(if (allowed || on) Modifier.clickable(remember { MutableInteractionSource() }, PressTint, onClickLabel = tr(R.string.listen)) { console.preview.toggle(t) } else Modifier),
@@ -836,7 +836,7 @@ private fun TrackSheet(nav: Nav, t: Track) {
             for (i in 1..5) IconButton(if (i <= live.rating) Icons.starred else Icons.star, tr(R.string.rate, i), { scope.launch { app.db.tracks().rate(live.id, if (live.rating == i) 0 else i) } }, tint = if (i <= live.rating) Ink.warn else Ink.faint)
         }
         val listening = console.preview.uri == live.uri
-        val canListen = !console.playing || app.settings.phonesMode != 0
+        val canListen = !console.playing || console.hasCueBus
         SheetRow(tr(if (listening) R.string.stop_listening else R.string.listen), { console.preview.toggle(live) }, if (listening) Icons.stop else Icons.phones, if (canListen) null else tr(R.string.listen_needs_phones), enabled = canListen || listening)
         SheetRow(tr(R.string.play_next), { console.automix.playNext(live); close() }, Icons.skipNext)
         SheetRow(tr(R.string.send_to_queue), { console.automix.enqueue(live); close() }, Icons.queue)

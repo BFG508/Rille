@@ -68,6 +68,10 @@ jobs:
           rustup default stable
       - name: Test, lint and build
         run: |
+          if grep -rnE '\bunsafe\s*(\{|fn|impl|trait)' rust/src tests/engine; then
+            echo "::error::unsafe Rust code is forbidden"
+            exit 1
+          fi
           cargo test --manifest-path rust/Cargo.toml --release
           ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-configuration-cache
       - name: Check the signature
@@ -75,10 +79,13 @@ jobs:
           mkdir -p dist
           mv app/build/outputs/apk/release/app-release.apk "dist/Rille-$VERSION_NAME.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "dist/Rille-$VERSION_NAME.apk"
-          sha256sum "dist/Rille-$VERSION_NAME.apk" > "dist/Rille-$VERSION_NAME.apk.sha256"
+          (cd dist && sha256sum "Rille-$VERSION_NAME.apk" > "Rille-$VERSION_NAME.apk.sha256")
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "dist/Rille-$VERSION_NAME.apk" "dist/Rille-$VERSION_NAME.apk.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rille $VERSION_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Clean up restored signing key
+        if: always()
+        run: rm -rf secrets
