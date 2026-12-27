@@ -30,9 +30,6 @@ rust/target/
 .externalNativeBuild/
 captures/
 
-# Discarded names and logos: kept on this computer only
-/.github/assets/proposals/
-
 # Finished apps: publish them as release downloads, not as source
 *.apk
 *.aab

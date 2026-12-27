@@ -39,7 +39,7 @@ They are Git submodules in `vendor/skills`. Read the one that applies before you
 | Reviewing the app's screens or how they behave | `vendor/skills/unslop-anything/skills/unslop-anything/SKILL.md` |
 | Designing or reworking the interface | `vendor/skills/unslop-ui/skills/unslop/SKILL.md` |
 
-Rille's brand wins over any default in a skill. The logo is `.github/assets/logo.svg`. The colours, typeface and text styles are in `app/src/main/kotlin/ui/Theme.kt`. Colour means a deck or a state.
+Rille's brand wins over any default in a skill. The logo is `brand/logo.svg`. The colours, typeface and text styles are in `app/src/main/kotlin/ui/Theme.kt`. Colour means a deck or a state.
 
 If the folders are empty, run `git submodule update --init --depth 1`. Read what changed in a skill before you commit a newer version of it, because assistants follow it.
 
