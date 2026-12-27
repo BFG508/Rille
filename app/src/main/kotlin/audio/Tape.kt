@@ -71,6 +71,7 @@ class Tape(private val console: Console) {
         startedAt = System.currentTimeMillis()
         val m4a = console.settings.recordFormat == 1
         name = "Rille " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date(startedAt)) + if (m4a) ".m4a" else ".wav"
+        val initialTracks = console.decks.filter { it.playing }.mapNotNull { it.track }
         console.aboutToPlay()
         console.scope.launch {
             val ok = mutex.withLock {
@@ -80,14 +81,14 @@ class Tape(private val console: Console) {
                         pfd = open(if (m4a) "audio/mp4" else "audio/x-wav")
                         val fd = pfd ?: return@runCatching false
                         val sr = console.frame.sampleRate.takeIf { it in 8_000..192_000 } ?: 48_000
-                        if (!Native.recordStart()) return@runCatching false
                         val w = if (m4a) {
                             M4aWriter(fd, file, sr)
                         } else {
                             WavWriter(fd, sr)
                         }
-                        if (!w.start()) {
-                            Native.recordStop()
+                        if (!w.start()) return@runCatching false
+                        if (!Native.recordStart()) {
+                            w.stop()
                             return@runCatching false
                         }
                         pfd = null
@@ -106,7 +107,7 @@ class Tape(private val console: Console) {
                 rolling = false
                 failed = true
             } else {
-                console.decks.filter { it.playing }.forEach { d -> d.track?.let(::note) }
+                initialTracks.forEach(::note)
             }
         }
     }

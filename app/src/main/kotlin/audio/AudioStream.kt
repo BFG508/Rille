@@ -11,6 +11,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Process
+import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -62,14 +63,16 @@ class AudioStream(private val audio: AudioManager) {
         deviceId: Int,
         channels: Int,
         bursts: Int,
-        preferredDevice: AudioDeviceInfo?,
-        cueDevice: AudioDeviceInfo? = null,
+        preferredDevice: Any?,
+        cueDevice: Any? = null,
         onDualFallback: (() -> Unit)? = null,
     ): Boolean {
         synchronized(lock) {
             stopLocked()
+            val prefId = if (Build.VERSION.SDK_INT >= 23) Api23.deviceId(preferredDevice) else 0
+            val cueId = if (Build.VERSION.SDK_INT >= 23) Api23.deviceId(cueDevice) else 0
             lastDeviceId = deviceId
-            lastCueDeviceId = if (Build.VERSION.SDK_INT >= 23) cueDevice?.id ?: 0 else 0
+            lastCueDeviceId = cueId
             lastChannels = channels
             lastBursts = bursts
             wanted.set(true)
@@ -78,9 +81,9 @@ class AudioStream(private val audio: AudioManager) {
             val nativeBurst = audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.takeIf { it in 32..4096 } ?: 256
 
             val wantDual = Build.VERSION.SDK_INT >= 23 &&
-                cueDevice != null &&
-                (preferredDevice == null || cueDevice.id != preferredDevice.id) &&
-                failedDualPair != (deviceId to cueDevice.id)
+                cueId != 0 &&
+                (prefId == 0 || cueId != prefId) &&
+                failedDualPair != (deviceId to cueId)
 
             val ch = if (wantDual) 2 else if (channels >= 4) 4 else 2
 
@@ -203,14 +206,17 @@ class AudioStream(private val audio: AudioManager) {
     }
 
     fun watch(
-        preferredDevice: AudioDeviceInfo?,
-        cueDevice: AudioDeviceInfo? = null,
+        preferredDevice: Any?,
+        cueDevice: Any? = null,
         onDualFallback: (() -> Unit)? = null,
     ) {
         if (!wanted.get()) return
         val dead = synchronized(lock) { !running.get() || track?.playState != AudioTrack.PLAYSTATE_PLAYING }
         if (dead) {
-            val useCue = if (Build.VERSION.SDK_INT >= 23) cueDevice?.takeIf { failedDualPair != (lastDeviceId to it.id) } else null
+            val useCue = if (Build.VERSION.SDK_INT >= 23) {
+                val cid = Api23.deviceId(cueDevice)
+                if (cid != 0 && failedDualPair != (lastDeviceId to cid)) cueDevice else null
+            } else null
             start(lastDeviceId, lastChannels, lastBursts, preferredDevice, useCue, onDualFallback)
         }
     }
@@ -247,7 +253,7 @@ class AudioStream(private val audio: AudioManager) {
         channels: Int,
         burst: Int,
         bursts: Int,
-        preferredDevice: AudioDeviceInfo?,
+        preferredDevice: Any?,
         lowLatency: Boolean,
         requirePreferred: Boolean = false,
     ): OpenedTrack? {
@@ -292,7 +298,7 @@ class AudioStream(private val audio: AudioManager) {
                 continue
             }
             if (Build.VERSION.SDK_INT >= 23 && preferredDevice != null) {
-                val routed = runCatching { tr.setPreferredDevice(preferredDevice) }.getOrDefault(false)
+                val routed = Api23.setPreferred(tr, preferredDevice)
                 if (requirePreferred && !routed) {
                     runCatching { tr.release() }
                     return null
@@ -467,7 +473,7 @@ class AudioStream(private val audio: AudioManager) {
     }
 
     /** Bounded non-blocking chunk ring so cue DAC clock drift never stalls the master thread. */
-    private class CueRing(capacity: Int, val chunkSize: Int) {
+    internal class CueRing(capacity: Int, val chunkSize: Int) {
         private val lock = ReentrantLock()
         private val notEmpty = lock.newCondition()
         private val slots = Array(capacity) { FloatArray(chunkSize) }
@@ -611,6 +617,17 @@ class AudioStream(private val audio: AudioManager) {
         }
         if (r != null) {
             runCatching { r.release() }
+        }
+    }
+
+    /** Isolates `AudioDeviceInfo` so Android 5.0/5.1 (API 21–22) never resolves the class. */
+    @RequiresApi(23)
+    private object Api23 {
+        fun deviceId(device: Any?): Int = (device as? AudioDeviceInfo)?.id ?: 0
+
+        fun setPreferred(track: AudioTrack, device: Any?): Boolean {
+            val info = device as? AudioDeviceInfo ?: return false
+            return runCatching { track.setPreferredDevice(info) }.getOrDefault(false)
         }
     }
 }

@@ -8,15 +8,18 @@ use std::thread;
 
 use rille::analysis::{Analysis, Analyzer};
 use rille::decode::{decode_file, DecodeSink};
-use rille::dsp::common::{monotonic_ns, wrap_centered, StereoBlock, Xorshift, K_BLOCK, PI_D};
+use rille::dsp::common::{
+    monotonic_ns, sync_monotonic_ns, wrap_centered, StereoBlock, Xorshift, K_BLOCK, PI_D,
+};
 use rille::dsp::fft::RealFft;
 use rille::engine::beat_grid::{Anchor, BeatGrid};
 use rille::engine::deck::{JogEvent, OnsetList};
 use rille::engine::engine::{Engine, Op, PhonesMode};
 use rille::engine::fx::FxType;
-use rille::engine::loader::to_int16;
+use rille::engine::loader::{to_int16, LoadRequest, Loader};
 use rille::engine::pcm_buffer::PcmBuffer;
 use rille::engine::piano::PianoSound;
+use rille::engine::recorder::Recorder;
 
 struct Song {
     sr: i32,
@@ -923,4 +926,180 @@ fn dual_device_bus() {
     e.render(&mut stereo, 192, 2);
     let stereo_pk = stereo.iter().fold(0.0_f32, |m, &v| m.max(v.abs()));
     assert!(stereo_pk < 1e-4, "expected silent stereo fallback, got {stereo_pk:.6}");
+}
+
+#[test]
+fn stream_pipeline_and_cancel() {
+    let sr = 48_000;
+    let song = house(128.0, 20.0, 0.0, sr, 9, false);
+    let total_frames = song.x.len() / 2;
+
+    // Stream load -> feed -> finish -> analysis BPM ~128 and deck plays.
+    let e = Arc::new(Engine::new());
+    e.set_sample_rate(sr);
+    let loader = Arc::new(Loader::new(Arc::clone(&e), String::new()));
+    let mut sess = loader
+        .start_load_stream(
+            LoadRequest {
+                deck: 0,
+                ticket: 42,
+                start_seconds: 0.0,
+                known: None,
+                bpm_low: 0.0,
+                bpm_high: 0.0,
+                ram_budget: 64 * 1024 * 1024,
+            },
+            sr,
+            2,
+            total_frames as i64,
+        )
+        .expect("start_load_stream");
+    let mut i = 0usize;
+    while i < total_frames {
+        let take = 4096.min(total_frames - i);
+        assert!(sess.feed(&song.x[i * 2..(i + take) * 2], take, None));
+        i += take;
+    }
+    let (analysis, err) = sess.finish_load();
+    let analysis = analysis.expect(&format!("finish_load failed: {err}"));
+    assert!(
+        (analysis.bpm - 128.0).abs() < 0.2,
+        "stream load bpm={}",
+        analysis.bpm
+    );
+
+    // Mid-stream cancellation returns (None, "cancelled").
+    let mut cancel_sess = loader
+        .start_load_stream(
+            LoadRequest {
+                deck: 0,
+                ticket: 43,
+                start_seconds: 0.0,
+                known: None,
+                bpm_low: 0.0,
+                bpm_high: 0.0,
+                ram_budget: 64 * 1024 * 1024,
+            },
+            sr,
+            2,
+            total_frames as i64,
+        )
+        .expect("start_load_stream cancel");
+    assert!(cancel_sess.feed(&song.x[..4096 * 2], 4096, None));
+    loader.cancel(0);
+    assert!(!cancel_sess.feed(&song.x[4096 * 2..8192 * 2], 4096, None));
+    let (cancelled, cerr) = cancel_sess.finish_load();
+    assert!(cancelled.is_none() && cerr == "cancelled", "got cerr={cerr}");
+
+    // Stream analyse -> finish.
+    let mut a_sess = loader
+        .start_analyse_stream(0.0, 0.0, sr, 2, total_frames as i64)
+        .expect("start_analyse_stream");
+    let never = AtomicBool::new(false);
+    i = 0;
+    while i < total_frames {
+        let take = 4096.min(total_frames - i);
+        assert!(a_sess.feed(&song.x[i * 2..(i + take) * 2], take, Some(&never)));
+        i += take;
+    }
+    let a2 = a_sess.finish_analyse(&never).expect("finish_analyse");
+    assert!((a2.bpm - 128.0).abs() < 0.2, "stream analyse bpm={}", a2.bpm);
+
+    // Stream pad -> finish.
+    let mut p_sess = loader
+        .start_pad_stream(0, 10, sr, 2, 4096)
+        .expect("start_pad_stream");
+    assert!(p_sess.feed(&song.x[..4096 * 2], 4096, None));
+    assert!(p_sess.finish_pad());
+}
+
+#[test]
+fn recorder_ring_and_overflow() {
+    let rec = Recorder::new();
+    assert!(!rec.active());
+    assert!(rec.start());
+    assert!(rec.active());
+
+    let chunk: Vec<f32> = (0..512).map(|i| (i as f32) / 512.0).collect();
+    rec.push(&chunk, 256);
+    assert_eq!(rec.frames(), 256);
+    let mut out = vec![0.0_f32; 512];
+    assert_eq!(rec.pull(&mut out), 512);
+    assert_eq!(out, chunk);
+
+    // Push past the 2^19 sample ring capacity without panicking.
+    let big = vec![0.25_f32; 4096];
+    for _ in 0..150 {
+        rec.push(&big, 2048);
+    }
+    let mut drain = vec![0.0_f32; 8192];
+    let mut total = 0usize;
+    loop {
+        let n = rec.pull(&mut drain);
+        if n == 0 {
+            break;
+        }
+        total += n;
+    }
+    assert!(total > 0 && total <= (1 << 19), "drained={total}");
+    rec.stop();
+    assert!(!rec.active());
+}
+
+#[test]
+fn phones_routing_and_clock_sync() {
+    use std::sync::atomic::Ordering;
+    let sr = 48_000;
+    let e = Engine::new();
+    e.set_sample_rate(sr);
+    e.load_track(0, Some(to_pcm(&house(128.0, 4.0, 0.0, sr, 9, false))), None, None, 0.0, 0);
+    e.strip_params[0].set_fader(0.0);
+    e.strip_params[0].pfl.store(true, Ordering::Relaxed);
+    e.command(Op::Play, 0, 0.0, 0.0, 0);
+
+    // SplitCueLeft: cue on ch 0, master (silent) on ch 1.
+    e.phones_mode
+        .store(PhonesMode::SplitCueLeft as i32, Ordering::Relaxed);
+    run(&e, 0.06, sr);
+    let mut stereo = vec![0.0_f32; 192 * 2];
+    e.render(&mut stereo, 192, 2);
+    let (mut l_pk, mut r_pk) = (0.0_f32, 0.0_f32);
+    for i in 0..192 {
+        l_pk = l_pk.max(stereo[i * 2].abs());
+        r_pk = r_pk.max(stereo[i * 2 + 1].abs());
+    }
+    assert!(l_pk > 0.01 && r_pk < 1e-4, "SplitCueLeft l={l_pk} r={r_pk}");
+
+    // SplitCueRight: cue on ch 1, master (silent) on ch 0.
+    e.phones_mode
+        .store(PhonesMode::SplitCueRight as i32, Ordering::Relaxed);
+    e.render(&mut stereo, 192, 2);
+    l_pk = 0.0;
+    r_pk = 0.0;
+    for i in 0..192 {
+        l_pk = l_pk.max(stereo[i * 2].abs());
+        r_pk = r_pk.max(stereo[i * 2 + 1].abs());
+    }
+    assert!(r_pk > 0.01 && l_pk < 1e-4, "SplitCueRight l={l_pk} r={r_pk}");
+
+    // SecondPair: 4-ch output, master silent on 0-1, cue audible on 2-3.
+    e.phones_mode
+        .store(PhonesMode::SecondPair as i32, Ordering::Relaxed);
+    let mut quad = vec![0.0_f32; 192 * 4];
+    e.render(&mut quad, 192, 4);
+    let m_pk = quad.chunks_exact(4).fold(0.0_f32, |m, c| m.max(c[0].abs()).max(c[1].abs()));
+    let c_pk = quad.chunks_exact(4).fold(0.0_f32, |m, c| m.max(c[2].abs()).max(c[3].abs()));
+    assert!(m_pk < 1e-4 && c_pk > 0.01, "SecondPair m={m_pk} c={c_pk}");
+
+    // Clock sync offset shifts monotonic_ns() cleanly and restores within nanoseconds.
+    let before = monotonic_ns();
+    let target = before + 5_000_000;
+    sync_monotonic_ns(target);
+    let synced = monotonic_ns();
+    sync_monotonic_ns(before + (synced - target));
+    let delta = synced - before;
+    assert!(
+        delta >= 4_500_000 && delta < 50_000_000,
+        "sync_monotonic_ns delta={delta} ns"
+    );
 }

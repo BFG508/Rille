@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,12 +108,10 @@ class Output(context: Context, private val settings: Settings, private val scope
         val bursts = settings.bursts
         wanted = true
         scope.launch(queue) {
-            val all = devices()
-            val preferred = if (Build.VERSION.SDK_INT >= 23 && targetId != 0) all.firstOrNull { it.id == targetId } else null
             if (mode == 4 && Build.VERSION.SDK_INT >= 23) {
-                val cue = pickCueDevice(all, preferred)
+                val (preferred, cue, cueId) = Api23.resolveDual(this@Output, targetId, cueDevice)
                 if (cue != null) {
-                    withContext(Dispatchers.Main.immediate) { cueDevice = cue.id }
+                    withContext(Dispatchers.Main.immediate) { cueDevice = cueId }
                     Native.mixParam(MixParam.PHONES_MODE, 4f)
                     val ok = stream.start(targetId, 2, bursts, preferred, cue, ::onDualFallback)
                     withContext(Dispatchers.Main.immediate) {
@@ -135,6 +134,7 @@ class Output(context: Context, private val settings: Settings, private val scope
                 Native.mixParam(MixParam.PHONES_MODE, mode.toFloat())
                 withContext(Dispatchers.Main.immediate) { dualStatus = DualStatus.Off }
             }
+            val preferred: Any? = if (Build.VERSION.SDK_INT >= 23 && targetId != 0) Api23.find(this@Output, targetId) else null
             val channels = if (mode == 3) 4 else 2
             val ok = stream.start(targetId, channels, bursts, preferred)
             if (!ok) withContext(Dispatchers.Main.immediate) { wanted = false }
@@ -152,10 +152,12 @@ class Output(context: Context, private val settings: Settings, private val scope
         val mode = settings.phonesMode
         scope.launch(queue) {
             Native.housekeeping()
-            val all = devices()
-            val preferred = if (Build.VERSION.SDK_INT >= 23 && targetId != 0) all.firstOrNull { it.id == targetId } else null
-            val cue = if (mode == 4 && Build.VERSION.SDK_INT >= 23) pickCueDevice(all, preferred) else null
-            stream.watch(preferred, cue, ::onDualFallback)
+            if (Build.VERSION.SDK_INT >= 23) {
+                val (preferred, cue, _) = Api23.resolveDual(this@Output, targetId, if (mode == 4) cueDevice else -1)
+                stream.watch(preferred, if (mode == 4) cue else null, ::onDualFallback)
+            } else {
+                stream.watch(null, null, ::onDualFallback)
+            }
         }
     }
 
@@ -206,6 +208,20 @@ class Output(context: Context, private val settings: Settings, private val scope
     fun report(): Report {
         stream.outputInfo(info)
         return Report(info[0] != 0, info[1], info[3], info[5], info[6] / 1000f, info[7] and 1 != 0, info[7] and 4 != 0)
+    }
+
+    /** Isolates `AudioDeviceInfo` so Android 5.0/5.1 (API 21–22) never resolves the class. */
+    @RequiresApi(23)
+    private object Api23 {
+        fun find(output: Output, id: Int): Any? = output.devices().firstOrNull { it.id == id }
+
+        fun resolveDual(output: Output, masterId: Int, cueId: Int): Triple<Any?, Any?, Int> {
+            val all = output.devices()
+            val master = if (masterId != 0) all.firstOrNull { it.id == masterId } else null
+            if (cueId < 0) return Triple(master, null, 0)
+            val cue = output.pickCueDevice(all, master)
+            return Triple(master, cue, cue?.id ?: 0)
+        }
     }
 
     private companion object {
