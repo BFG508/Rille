@@ -40,4 +40,26 @@ class GridTest {
         assertEquals(0.0, steady.shifted(500.0).beatAt(1500.0), 1e-9)
         assertEquals(1.0, steady.renumbered(1.0).beatAt(1000.0), 1e-9)
     }
+
+    @Test fun `halving on an odd beat preserves integer beat parity`() {
+        val atOdd = 1000.0 + 22050 * 15
+        val g = steady.scaled(0.5, atOdd)
+        val b = g.beatAt(1000.0)
+        assertEquals(Math.round(b).toDouble(), b, 1e-9)
+        assertEquals(44100.0, g.framesPerBeat(atOdd), 1e-9)
+    }
+
+    @Test fun `scaling a drifting grid preserves pivot beat`() {
+        val pivot = 80000.0
+        val before = drifting.beatAt(pivot)
+        val doubled = drifting.scaled(2.0, pivot)
+        assertEquals(before * 2.0, doubled.beatAt(pivot), 1e-9)
+        assertEquals(10000.0, doubled.framesPerBeat(10.0), 1e-9)
+    }
+
+    @Test fun `empty triples fall back safely`() {
+        val g = Grid(doubleArrayOf())
+        assertTrue(g.steady)
+        assertEquals(0.0, g.beatAt(0.0), 1e-9)
+    }
 }

@@ -38,5 +38,11 @@ class TextTest {
         assertEquals("0.05", Digits().put(-0.049, 2).text())
         assertEquals("10.0", Digits().put(9.96, 1).text())
         assertEquals("007", Digits().put(7L, 3).text())
+        assertEquals("0:00.0", Digits().time(-0.0, true).text())
+    }
+
+    @Test fun `plain text strips accents and punctuation`() {
+        assertEquals("cafe con leche", Tidy.plain("Café, ¡con leche!"))
+        assertEquals("dj shadow", Tidy.plain("DJ-Shadow"))
     }
 }

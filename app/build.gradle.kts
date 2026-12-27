@@ -1,4 +1,14 @@
+import java.io.File
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,18 +17,106 @@ plugins {
 }
 
 val signing = Properties().apply {
-    val file = rootProject.file("secrets/keystore.properties")
-    if (file.exists()) file.inputStream().use(::load)
+    val text = providers.fileContents(rootProject.layout.projectDirectory.file("secrets/keystore.properties")).asText.orNull
+    if (text != null) load(text.reader())
 }
 
 /** The VERSION file is the only place the number is written; 1.2.3 becomes build 10203. */
 val appVersion = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
-val appBuild = appVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+val appBuild = appVersion.substringBefore('-').split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+val rilleNdkVersion = "28.2.13676358"
+
+val localPropsText = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
+val sdkDirPath: String = providers.environmentVariable("ANDROID_HOME").orNull
+    ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull
+    ?: localPropsText?.let {
+        Properties().apply { load(it.reader()) }.getProperty("sdk.dir")
+    }
+    ?: error("Android SDK path not found in ANDROID_HOME, ANDROID_SDK_ROOT, or local.properties")
+
+abstract class BuildRustTask : DefaultTask() {
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @get:Input
+    abstract val manifestPath: Property<String>
+
+    @get:Input
+    abstract val targetDirPath: Property<String>
+
+    @get:Input
+    abstract val sdkPath: Property<String>
+
+    @get:Input
+    abstract val ndkVersion: Property<String>
+
+    @get:Input
+    abstract val cargoProfile: Property<String>
+
+    @get:Input
+    abstract val abis: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val osName = System.getProperty("os.name").lowercase()
+        val isWin = osName.contains("win")
+        val hostTag = when {
+            isWin -> "windows-x86_64"
+            osName.contains("mac") -> "darwin-x86_64"
+            else -> "linux-x86_64"
+        }
+        val ndkBin = File(sdkPath.get(), "ndk/${ndkVersion.get()}/toolchains/llvm/prebuilt/$hostTag/bin")
+        val cargoExe = if (isWin) "cargo.exe" else "cargo"
+        val profile = cargoProfile.get()
+        val outRoot = outputDir.get().asFile
+        val targetRoot = File(targetDirPath.get())
+
+        val mapping = mapOf(
+            "arm64-v8a" to Triple("aarch64-linux-android", "aarch64-linux-android21-clang", "AARCH64_LINUX_ANDROID", true),
+            "armeabi-v7a" to Triple("armv7-linux-androideabi", "armv7a-linux-androideabi21-clang", "ARMV7_LINUX_ANDROIDEABI", false),
+            "x86_64" to Triple("x86_64-linux-android", "x86_64-linux-android21-clang", "X86_64_LINUX_ANDROID", true),
+            "x86" to Triple("i686-linux-android", "i686-linux-android21-clang", "I686_LINUX_ANDROID", false),
+        )
+
+        outRoot.deleteRecursively()
+        for (abi in abis.get()) {
+            val spec = mapping[abi] ?: error("Unsupported ABI: $abi")
+            val linkerName = if (isWin) "${spec.clang}.cmd" else spec.clang
+            val linker = File(ndkBin, linkerName)
+            check(linker.exists()) { "NDK linker not found: ${linker.absolutePath}" }
+            val rustFlags = buildString {
+                append("-C link-arg=-Wl,--gc-sections -C link-arg=-Wl,--exclude-libs,ALL")
+                if (spec.page16k) append(" -C link-arg=-Wl,-z,max-page-size=16384")
+            }
+            execOperations.exec {
+                commandLine(
+                    cargoExe, "build",
+                    "--manifest-path", manifestPath.get(),
+                    "--profile", profile,
+                    "--lib",
+                    "--target", spec.target,
+                )
+                environment("CARGO_TARGET_DIR", targetRoot.absolutePath)
+                environment("CARGO_TARGET_${spec.envKey}_LINKER", linker.absolutePath)
+                environment("CARGO_TARGET_${spec.envKey}_RUSTFLAGS", rustFlags)
+            }
+            val built = File(targetRoot, "${spec.target}/$profile/librille.so")
+            val dest = File(outRoot, "$abi/librille.so")
+            dest.parentFile.mkdirs()
+            built.copyTo(dest, overwrite = true)
+        }
+    }
+
+    private data class Triple(val target: String, val clang: String, val envKey: String, val page16k: Boolean)
+}
 
 android {
     namespace = "app.rille.dj"
     compileSdk = 36
-    ndkVersion = "28.2.13676358"
+    ndkVersion = rilleNdkVersion
 
     defaultConfig {
         applicationId = "app.rille.dj"
@@ -28,15 +126,13 @@ android {
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
-        externalNativeBuild {
-            cmake {
-                arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-                targets += "rille"
-            }
-        }
     }
 
-    androidResources { localeFilters += "es" }
+    androidResources {
+        localeFilters += "es"
+        // Demo tracks and sampler sounds are read straight from the APK, which only works if they are stored as they are.
+        noCompress += listOf("mp3", "flac")
+    }
 
     signingConfigs {
         if (signing.containsKey("storeFile")) create("release") {
@@ -72,13 +168,6 @@ android {
         named("androidTest") { kotlin.directories += "../tests/device" }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.31.6"
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -95,12 +184,29 @@ android {
         resources.excludes += setOf("META-INF/*.version", "META-INF/**/LICENSE.txt", "kotlin/**", "DebugProbesKt.bin", "**/*.kotlin_builtins", "kotlin-tooling-metadata.json")
     }
 
-    // Demo tracks and sampler sounds are read straight from the APK, which only works if they are stored as they are.
-    androidResources { noCompress += listOf("mp3", "flac") }
-
     lint {
         checkReleaseBuilds = false
         warningsAsErrors = false
+    }
+}
+
+val rustManifest = rootProject.file("rust/Cargo.toml").absolutePath
+val rustTargetDir = rootProject.layout.projectDirectory.dir("build/rust-target").asFile.absolutePath
+
+androidComponents {
+    onVariants { variant ->
+        val isDebug = variant.buildType == "debug"
+        val variantCap = variant.name.replaceFirstChar { it.uppercase() }
+        val cargoTask = tasks.register<BuildRustTask>("buildRust$variantCap") {
+            manifestPath.set(rustManifest)
+            targetDirPath.set(rustTargetDir)
+            sdkPath.set(sdkDirPath)
+            ndkVersion.set(rilleNdkVersion)
+            cargoProfile.set(if (isDebug) "android-dev" else "android")
+            abis.set(if (isDebug) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
+            outputs.upToDateWhen { false }
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoTask, BuildRustTask::outputDir)
     }
 }
 
@@ -111,7 +217,10 @@ kotlin {
     }
 }
 
-ksp { arg("room.generateKotlin", "true") }
+ksp {
+    arg("room.generateKotlin", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
 
 dependencies {
     implementation(libs.androidx.core)

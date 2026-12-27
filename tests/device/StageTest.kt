@@ -21,8 +21,8 @@ import app.rille.dj.data.Cue
 import app.rille.dj.data.Recording
 import app.rille.dj.data.Source
 import app.rille.dj.data.Track
-import app.rille.dj.midi.Act
-import app.rille.dj.midi.Target
+import app.rille.dj.Act
+import app.rille.dj.Target
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.round
@@ -527,24 +527,27 @@ class StageTest {
         app.settings.fourDecks = true
         val c = console.decks[2]
         val d = console.decks[3]
-        both()
-        load(c, demo(1))
-        load(d, demo(0))
-        for (x in listOf(a, b, c, d)) {
-            main {
-                x.seek(at0(30.0 + x.index * 7))
-                x.play()
+        try {
+            both()
+            load(c, demo(1))
+            load(d, demo(0))
+            for (x in listOf(a, b, c, d)) {
+                main {
+                    x.seek(at0(30.0 + x.index * 7))
+                    x.play()
+                }
+                wait(0.37)
             }
-            wait(0.37)
-        }
-        until("all playing") { console.decks.all { it.playing } }
-        wait(0.8)
-        for (x in listOf(b, c, d)) assertEquals("deck ${x.letter}", 0.0, apart(a, x), 0.004)
-        assertEquals("no dropouts of its own making", 1, main { console.frame.refresh(); console.decks.count { it.leader } })
-        main {
-            c.eject()
-            d.eject()
-            app.settings.fourDecks = false
+            until("all playing") { console.decks.all { it.playing } }
+            wait(0.8)
+            for (x in listOf(b, c, d)) assertEquals("deck ${x.letter}", 0.0, apart(a, x), 0.004)
+            assertEquals("no dropouts of its own making", 1, main { console.frame.refresh(); console.decks.count { it.leader } })
+        } finally {
+            main {
+                c.eject()
+                d.eject()
+                app.settings.fourDecks = false
+            }
         }
     }
 
@@ -568,17 +571,25 @@ class StageTest {
     fun opensFilesFromOtherApps() {
         val copy = File(app.cacheDir, "Prueba - Archivo de fuera.mp3")
         app.assets.open("demo/counterpoint.mp3").use { i -> copy.outputStream().use { i.copyTo(it) } }
-        val t = main { app.library.import(Uri.fromFile(copy)) }
-        assertNotNull(t)
-        assertEquals("size", copy.length(), t!!.size)
-        val again = main { app.library.import(Uri.fromFile(copy)) }
-        assertEquals("not copied twice", t.id, again!!.id)
-        copy.delete()
-        load(a, t)
-        assertTrue("measured", a.track!!.bpm > 0)
-        main { a.eject() }
-        runBlocking(Dispatchers.IO) { app.db.tracks().delete(listOf(t.id)) }
-        File(Uri.parse(t.uri).path!!).delete()
+        var imported: Track? = null
+        try {
+            val t = main { app.library.import(Uri.fromFile(copy)) }
+            imported = t
+            assertNotNull(t)
+            assertEquals("size", copy.length(), t!!.size)
+            val again = main { app.library.import(Uri.fromFile(copy)) }
+            assertEquals("not copied twice", t.id, again!!.id)
+            copy.delete()
+            load(a, t)
+            assertTrue("measured", a.track!!.bpm > 0)
+        } finally {
+            copy.delete()
+            main { a.eject() }
+            imported?.let { t ->
+                runBlocking(Dispatchers.IO) { app.db.tracks().delete(listOf(t.id)) }
+                Uri.parse(t.uri).path?.let { File(it).delete() }
+            }
+        }
     }
 
     /** Moving or renaming a file gives it a new address: cues and playlists must follow it. */
@@ -622,60 +633,67 @@ class StageTest {
         load(a, demo(0))
         val midi = app.midi
         val kept = app.settings.midiMap
-        main {
-            midi.learning = Target(Act.Play, 0)
-            midi.handle(0x90, 11, 127)
-            midi.handle(0x80, 11, 0)
+        try {
+            main {
+                midi.learning = Target(Act.Play, 0)
+                midi.handle(0x90, 11, 127)
+                midi.handle(0x80, 11, 0)
+            }
+            assertEquals("learnt", null, main { midi.learning })
+            main { midi.handle(0x90, 11, 127) }
+            until("button plays") { a.playing }
+            main {
+                midi.learning = Target(Act.Crossfader, 0)
+                midi.handle(0xb0, 20, 64)
+                // Passing the centre picks the crossfader up; from there it follows.
+                for (v in 60..127 step 3) midi.handle(0xb0, 20, v)
+                midi.handle(0xb0, 20, 127)
+            }
+            assertEquals("fader follows", 1f, console.mixer.crossfader, 0.02f)
+            main { midi.handle(0x90, 11, 127) }
+            until("button stops") { !a.playing }
+        } finally {
+            main {
+                midi.learning = null
+                midi.forget(Target(Act.Play, 0))
+                midi.forget(Target(Act.Crossfader, 0))
+                app.settings.midiMap = kept
+            }
         }
-        assertEquals("learnt", null, main { midi.learning })
-        main { midi.handle(0x90, 11, 127) }
-        until("button plays") { a.playing }
-        main {
-            midi.learning = Target(Act.Crossfader, 0)
-            midi.handle(0xb0, 20, 64)
-            // Passing the centre picks the crossfader up; from there it follows.
-            for (v in 60..127 step 3) midi.handle(0xb0, 20, v)
-            midi.handle(0xb0, 20, 127)
-        }
-        assertEquals("fader follows", 1f, console.mixer.crossfader, 0.02f)
-        main {
-            midi.handle(0x90, 11, 127)
-            midi.forget(Target(Act.Play, 0))
-            midi.forget(Target(Act.Crossfader, 0))
-            app.settings.midiMap = kept
-        }
-        until("button stops") { !a.playing }
     }
 
     @Test
     fun keyAndTempo() {
         load(a, demo(0))
         val own = a.track!!.bpm
-        main {
-            if (a.synced) a.toggleSync()
-            a.play()
+        try {
+            main {
+                if (a.synced) a.toggleSync()
+                a.play()
+            }
+            until("on its own") { a.playing && !a.synced }
+            main { a.changeBpm(own * 1.06f) }
+            wait(0.5)
+            assertEquals("speed", own * 1.06f, a.bpm, 0.05f)
+            main { a.transpose(3) }
+            wait(0.4)
+            // An emulator may stall for a moment and spoil one reading. A wrong speed would spoil them all.
+            val speeds = List(3) {
+                val p0 = at(a)
+                val t0 = SystemClock.elapsedRealtimeNanos()
+                wait(1.5)
+                (at(a) - p0) / a.sampleRate / ((SystemClock.elapsedRealtimeNanos() - t0) * 1e-9)
+            }
+            assertTrue("tempo is untouched by the key: $speeds", speeds.any { abs(it - 1.06) < 0.02 })
+            assertTrue("limiter idle on one track", main { console.frame.refresh(); console.frame.limiter } > 0.7f)
+            assertTrue("engine keeps up", main { console.frame.load } < 0.9f)
+            assertTrue("not starving", main { !console.frame.has(0, EngineFrame.BUFFERING) })
+        } finally {
+            main {
+                a.transpose(0)
+                a.changeTempo(0f)
+                if (!a.synced) a.toggleSync()
+            }
         }
-        until("on its own") { a.playing && !a.synced }
-        main { a.changeBpm(own * 1.06f) }
-        wait(0.5)
-        assertEquals("speed", own * 1.06f, a.bpm, 0.05f)
-        main { a.transpose(3) }
-        wait(0.4)
-        // An emulator may stall for a moment and spoil one reading. A wrong speed would spoil them all.
-        val speeds = List(3) {
-            val p0 = at(a)
-            val t0 = SystemClock.elapsedRealtimeNanos()
-            wait(1.5)
-            (at(a) - p0) / a.sampleRate / ((SystemClock.elapsedRealtimeNanos() - t0) * 1e-9)
-        }
-        assertTrue("tempo is untouched by the key: $speeds", speeds.any { abs(it - 1.06) < 0.02 })
-        main {
-            a.transpose(0)
-            a.changeTempo(0f)
-            a.toggleSync()
-        }
-        assertTrue("limiter idle on one track", main { console.frame.refresh(); console.frame.limiter } > 0.7f)
-        assertTrue("engine keeps up", main { console.frame.load } < 0.9f)
-        assertTrue("not starving", main { !console.frame.has(0, EngineFrame.BUFFERING) })
     }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="app_name" translatable="false">Rille</string>
     <string name="channel_playback">Reproducción</string>
 
@@ -342,7 +342,14 @@
     <string name="set_autosync_detail">Cada tema que cargas entra ya a tempo con lo que suena</string>
     <string name="set_bars">Cuadrar compases enteros</string>
     <string name="set_bars_detail">Al reproducir, el «uno» de un tema cae sobre el «uno» del otro. Apagado, solo cuadran los golpes.</string>
-    <string name="set_keylock">Fijar tono</string>
+    <string name="cue_short" translatable="false">Cue</string>
+    <string name="sync_short" translatable="false">Sync</string>
+    <string name="tempo_label">Tempo</string>
+    <string name="slip_mode">Slip</string>
+    <string name="spinback">Spinback</string>
+    <string name="tempo_tap_short">Tap</string>
+    <string name="bpm_short" translatable="false">BPM</string>
+    <string name="no_file_picker">No hay un selector de archivos en este dispositivo</string>
     <string name="set_keylock_detail">Cambiar el tempo no cambia la nota</string>
     <string name="set_quantize_detail">Cues, loops y saltos caen en el beat</string>
     <string name="set_firstbeat">Empezar en el primer beat</string>
@@ -382,6 +389,8 @@
     <string name="buffer_max">Máximo</string>
     <string name="audio_stopped">La salida de audio está en reposo</string>
     <string name="audio_report">%1$.1f kHz · búfer %2$d · latencia %3$d ms · %4$s · CPU %5$d %% · %6$d cortes</string>
+    <string name="audio_backend_low_latency">AudioTrack (baja latencia)</string>
+    <string name="audio_backend_standard">AudioTrack</string>
     <string name="set_share">Sonar junto a otras apps</string>
     <string name="set_share_detail">Rille no se para si otra app reproduce audio</string>
     <string name="set_unplug">Pausar al desconectar los auriculares</string>
@@ -433,7 +442,7 @@
     <string name="help_phones_text">Con un cable divisor mono, un lado va a los altavoces y el otro a tus auriculares. Con una tarjeta USB de cuatro salidas, tienes los dos en estéreo. Se elige en Ajustes, Audio.</string>
     <string name="help_keys">Teclado</string>
     <string name="help_keys_text">Plato izquierdo: A cue, S reproducir, D sync, F loop de 4, Q W E R cues.\nPlato derecho: J cue, K reproducir, L sync, H loop de 4, U I O P cues.\nComa y punto mueven el crossfader. M mezcla.</string>
-    <string name="credits">Audio con Oboe (Google, Apache 2.0), minimp3 y dr_libs (dominio público). Letra basada en Saira (Omnibus-Type, SIL OFL 1.1). Los temas de demostración y los sonidos del sampler son de Rille y puedes usarlos donde quieras.</string>
+    <string name="credits">Motor de audio en Rust con AAudio, OpenSL ES y Symphonia (MPL-2.0). Letra basada en Saira (Omnibus-Type, SIL OFL 1.1). Los temas de demostración y los sonidos del sampler son de Rille y puedes usarlos donde quieras.</string>
 
     <!-- welcome -->
     <string name="welcome_title">Tu música en los platos</string>

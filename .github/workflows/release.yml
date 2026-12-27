@@ -51,7 +51,7 @@ jobs:
         run: |
           mkdir -p secrets
           printf '%s\n' "$KEYSTORE_PROPERTIES" > secrets/keystore.properties
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > secrets/release.jks
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > secrets/release.jks
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -60,18 +60,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
-      - name: Install the NDK and CMake
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
-      - name: Test and build
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache
+      - name: Install the NDK
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
+      - name: Install Rust and Android targets
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          rustup default stable
+      - name: Test, lint and build
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --release
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-configuration-cache
       - name: Check the signature
         run: |
-          mv app/build/outputs/apk/release/app-release.apk "Rille-$VERSION_NAME.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "Rille-$VERSION_NAME.apk"
-          sha256sum "Rille-$VERSION_NAME.apk" > "Rille-$VERSION_NAME.apk.sha256"
+          mkdir -p dist
+          mv app/build/outputs/apk/release/app-release.apk "dist/Rille-$VERSION_NAME.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "dist/Rille-$VERSION_NAME.apk"
+          sha256sum "dist/Rille-$VERSION_NAME.apk" > "dist/Rille-$VERSION_NAME.apk.sha256"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "Rille-$VERSION_NAME.apk" "Rille-$VERSION_NAME.apk.sha256" \
+          gh release create "$GITHUB_REF_NAME" "dist/Rille-$VERSION_NAME.apk" "dist/Rille-$VERSION_NAME.apk.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rille $VERSION_NAME" --notes-file "$RUNNER_TEMP/notes.md"

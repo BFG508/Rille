@@ -2,6 +2,21 @@
 
 Newest first. Versions follow [Semantic Versioning](https://semver.org): the number lives in [VERSION](VERSION) and the build reads it from there.
 
+## 1.3.0 (2026-12-27)
+
+### Changed
+
+- Replaced the entire C++ audio engine, Oboe and dr_libs with a Rust engine using Symphonia and the `jni` crate. The repository now uses only Kotlin and Rust.
+- Enforced `#[forbid(unsafe_code)]` across all Rust engine modules, `jni::imp` and `tests/engine/engine_tests.rs`, with zero `unsafe` blocks in our Rust code.
+- Moved Android audio output (`AudioTrack`), microphone input (`AudioRecord`), platform decoding (`MediaExtractor` and `MediaCodec`) and master recording (`WAV` and `MediaMuxer` `M4A`) into Kotlin for API 21 to 36 compatibility.
+- Flattened the repository layout: moved the Rust crate to `rust/`, removed empty package folders under `app/src/main/kotlin/`, moved brand assets and social preview into `.github/assets/`, and enabled Room schema export in `app/schemas/`.
+- Updated the README, repository metadata, and GPL-3.0-or-later licence documentation.
+
+### Fixed
+
+- Improved compatibility across Android 5.0 to 16, small and large screens, RTL layouts, display cutouts, D-pad/keyboard navigation and 16 KB ELF alignment on 64-bit targets.
+- Fixed audio loading, preview, recording and UI bugs discovered during the full compatibility audit, and removed dead code.
+
 ## 1.2.0 (2026-12-25)
 
 ### Added

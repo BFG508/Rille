@@ -7,5 +7,3 @@
 *.mp3 binary
 *.flac binary
 *.jar binary
-
-app/src/main/cpp/third_party/** linguist-vendored

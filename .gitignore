@@ -22,6 +22,8 @@ local.properties
 
 # Build output
 build/
+dist/
+rust/target/
 .gradle/
 .kotlin/
 .cxx/
@@ -29,7 +31,7 @@ build/
 captures/
 
 # Discarded names and logos: kept on this computer only
-/brand/proposals/
+/.github/assets/proposals/
 
 # Finished apps: publish them as release downloads, not as source
 *.apk
@@ -70,6 +72,7 @@ replay_pid*
 CLAUDE.local.md
 
 # Editors
+.github/modernize/
 .idea/
 *.iml
 .vscode/

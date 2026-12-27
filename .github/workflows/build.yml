@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "brand/**"]
+    paths-ignore: ["**.md", ".github/assets/**"]
   pull_request:
   workflow_dispatch:
 
@@ -28,10 +28,16 @@ jobs:
           java-version: 17
       # Also checks that gradle-wrapper.jar is a genuine one.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Install the NDK and CMake
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
-      - name: Unit tests, lint and debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Install the NDK
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;28.2.13676358" > /dev/null
+      - name: Install Rust and Android targets
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          rustup default stable
+      - name: Rust engine tests
+        run: cargo test --manifest-path rust/Cargo.toml --release
+      - name: Unit tests, lint, debug APK and androidTest compile
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rille-debug
