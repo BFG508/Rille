@@ -2,6 +2,23 @@
 
 Newest first. Versions follow [Semantic Versioning](https://semver.org): the number lives in [VERSION](VERSION) and the build reads it from there.
 
+## 1.3.1 (2026-12-27)
+
+### Added
+
+- Dual-device headphone cue mode on Android 6.0 and later using a second stereo `AudioTrack` routed with `setPreferredDevice`. When a device rejects or collapses simultaneous routing, Rille closes the secondary track and falls back to normal output without interrupting playback.
+- Additional Rust and Kotlin unit tests covering streaming decode, cancellation, recorder ring overflow, split/dual cue routing, clock sync, and the cue ring buffer.
+
+### Fixed
+
+- Fixed a startup crash (`NoClassDefFoundError` on `AudioDeviceInfo`) on Android 5.0 and 5.1 (API 21 and 22) by isolating API 23 audio device calls.
+- Fixed a race condition when starting M4A recording where tracks started right after pressing record could appear in the initial tracklist.
+
+### Changed
+
+- Moved `logo.svg` and brand proposals into `brand/`, keeping only `social-preview.png` in `.github/assets/`.
+- Added an automatic zero-`unsafe` check and secret cleanup to GitHub Actions workflows.
+
 ## 1.3.0 (2026-12-27)
 
 ### Changed
