@@ -31,17 +31,31 @@ This guide holds the shared rules for **Rille**, a DJ app for Android. Read it i
 
 ## Anti-slop skills
 
-They are Git submodules in `vendor/skills`. Read the one that applies before you start:
+They are Git submodules in `submodules/skills`. Read the one that applies before you start:
 
 | When | Skill |
 |---|---|
-| Writing or editing prose: README, changelog, release notes, on-screen text | `vendor/skills/cursor-plugins/pstack/skills/unslop/SKILL.md` |
-| Reviewing the app's screens or how they behave | `vendor/skills/unslop-anything/skills/unslop-anything/SKILL.md` |
-| Designing or reworking the interface | `vendor/skills/unslop-ui/skills/unslop/SKILL.md` |
+| Writing or editing prose: README, changelog, release notes, on-screen text | `submodules/skills/cursor-plugins/pstack/skills/unslop/SKILL.md` |
+| Reviewing the app's screens or how they behave | `submodules/skills/unslop-anything/skills/unslop-anything/SKILL.md` |
+| Designing or reworking the interface | `submodules/skills/unslop-ui/skills/unslop/SKILL.md` |
 
 Rille's brand wins over any default in a skill. The logo is `brand/logo.svg`. The colours, typeface and text styles are in `app/src/main/kotlin/ui/Theme.kt`. Colour means a deck or a state.
 
 If the folders are empty, run `git submodule update --init --depth 1`. Read what changed in a skill before you commit a newer version of it, because assistants follow it.
+
+## Optional interface skills
+
+Use these guides when they fit the task. Follow this project's language,
+visual identity and platform conventions.
+
+- For labels, instructions and error messages, read
+  `submodules/skills/taste-skill/skills/taste-copywriting/SKILL.md`.
+- For interaction feedback, spacing and motion, read
+  `submodules/skills/make-interfaces-feel-better/skills/make-interfaces-feel-better/SKILL.md`.
+- For web layouts, typography and visual hierarchy, read
+  `submodules/skills/demolab/skills/gemini-frontend-design/SKILL.md`.
+
+Fetch the pinned guides with `git submodule update --init --depth 1 -- submodules/skills`.
 
 ## Repository
 

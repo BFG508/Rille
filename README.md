@@ -118,7 +118,7 @@ Pass a test name (`-- sync`) to run a single suite.
 
 ### Coding assistants
 
-[AI.md](AI.md) holds the shared repository rules for coding assistants. `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` load it for each tool. `vendor/skills` stores the anti-slop skills as Git submodules; the app builds without them. Fetch them with:
+[AI.md](AI.md) holds the shared repository rules for coding assistants. `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` load it for each tool. `submodules/skills` stores the anti-slop skills as Git submodules; the app builds without them. Fetch them with:
 
 ```sh
 git submodule update --init --depth 1
@@ -128,7 +128,7 @@ Tools that read `.claude/skills` expect links there to each skill folder. Git ig
 
 ## Licence
 
-Copyright (C) 2026 BFG508. Rille is free software under the [GNU General Public License, version 3](LICENSE) or any later version. You may use, study, modify and share it. Anyone who distributes a modified version must share its source under the same licence. It comes with no warranty.
+Copyright (C) 2026-2027 BFG508. Rille is free software under the [GNU General Public License, version 3](LICENSE) or any later version. You may use, study, modify and share it. Anyone who distributes a modified version must share its source under the same licence. It comes with no warranty.
 
 The bundled demo tracks and sampler sounds were created for this app and may be used freely.
 
